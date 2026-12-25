@@ -1,0 +1,43 @@
+// core.io — Minimal C stdio helpers for stderr & stdin (C++11, no STL)
+@header("stdio.h");
+@header("string.h");
+
+pub fn eprint(msg: str) {
+    @raw(val msg) {
+        if (msg != nullptr) {
+            fputs(msg, stderr);
+        }
+    }
+}
+
+pub fn eprintln(msg: str) {
+    eprint(msg);
+    eprint("\n");
+}
+
+pub fn flush_stdout() {
+    @raw {
+        fflush(stdout);
+    }
+}
+
+pub fn read_line() -> String? {
+    var out = String.from("");
+    var got_any = false;
+    @raw(mut out, mut got_any) {
+        int ch = 0;
+        while ((ch = fgetc(stdin)) != EOF) {
+            got_any = true;
+            if (ch == '\n') {
+                break;
+            }
+            if (ch != '\r') {
+                out.push_char(static_cast<char>(ch));
+            }
+        }
+    }
+    if got_any {
+        return some (mov out);
+    }
+    return nil;
+}

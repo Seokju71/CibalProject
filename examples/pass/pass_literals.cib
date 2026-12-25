@@ -1,0 +1,10 @@
+// PASS: contextual literal typing (SPEC §2, 검토 P1-7)
+fn main() -> i32 {
+    let a: i64 = 10;
+    let b: u8 = 255;
+    let c: i8 = 100;
+    let d: f32 = 1.5;
+    let e: f64 = 1.5;
+    let f: i32 = 1.5 as i32;
+    return a as i32 + f + c as i32 + b as i32 + d as i32 + e as i32;
+}

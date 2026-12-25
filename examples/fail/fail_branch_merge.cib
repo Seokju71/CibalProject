@@ -1,0 +1,8 @@
+// FAIL E3006: 분기 보수적 합류 (검토 P1-9)
+fn main() -> i32 {
+    var src: i32 = 1;
+    if true {
+        var t: i32 = mov src;
+    }
+    return src;
+}

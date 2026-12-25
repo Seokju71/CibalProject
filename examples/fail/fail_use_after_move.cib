@@ -1,0 +1,6 @@
+// FAIL E3006: 이동 후 재사용
+fn main() -> i32 {
+    var x: i32 = 1;
+    var t: i32 = mov x;
+    return x;
+}

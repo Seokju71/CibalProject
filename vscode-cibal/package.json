@@ -1,0 +1,99 @@
+{
+  "name": "cibal",
+  "displayName": "Cibal Language Support",
+  "description": "Syntax highlighting, LSP (diagnostics, hover, definition, completion, formatting), test, and Run commands for Cibal (.cib) files (v0.11.0).",
+  "version": "0.11.0",
+  "publisher": "cibal-lang",
+  "icon": "icon.png",
+  "main": "./extension.js",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "activationEvents": [
+    "onLanguage:cibal",
+    "onCommand:cibal.run",
+    "onCommand:cibal.check",
+    "onCommand:cibal.test",
+    "onCommand:cibal.fmt"
+  ],
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "cibal",
+        "aliases": [
+          "Cibal",
+          "cibal"
+        ],
+        "extensions": [
+          ".cib"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cibal",
+        "scopeName": "source.cibal",
+        "path": "./syntaxes/cibal.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "cibal.run",
+        "title": "Run Current File",
+        "category": "Cibal",
+        "icon": "$(play)"
+      },
+      {
+        "command": "cibal.check",
+        "title": "Check Current File",
+        "category": "Cibal"
+      },
+      {
+        "command": "cibal.test",
+        "title": "Run Tests in Current File",
+        "category": "Cibal"
+      },
+      {
+        "command": "cibal.fmt",
+        "title": "Format Current File",
+        "category": "Cibal"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "cibal.run",
+          "when": "editorLangId == cibal",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "cibal.run",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == cibal"
+      }
+    ],
+    "configuration": {
+      "title": "Cibal",
+      "properties": {
+        "cibal.transpilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the cibal transpiler binary. Auto-detected from workspace transpiler/ directory when empty."
+        },
+        "cibal.enableLsp": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable built-in cibal lsp server for real-time diagnostics, hover, go-to-definition, completion, and formatting."
+        }
+      }
+    }
+  }
+}

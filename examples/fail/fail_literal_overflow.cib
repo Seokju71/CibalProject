@@ -1,0 +1,5 @@
+// FAIL E2010: 리터럴이 i8 범위 초과 (검토 P1-7)
+fn main() -> i32 {
+    let bad: i8 = 300;
+    return 0;
+}

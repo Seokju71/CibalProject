@@ -1,0 +1,7 @@
+// FAIL E3008: 빌림 중 대입
+fn main() -> i32 {
+    var x: i32 = 1;
+    mut r = x;
+    x = 2;
+    return r;
+}

@@ -1,0 +1,10 @@
+// FAIL E2007: @copy struct에 이동 전용 필드
+struct M { v: i32 = 0; }
+
+@copy struct C {
+    m: M;
+}
+
+fn main() -> i32 {
+    return 0;
+}

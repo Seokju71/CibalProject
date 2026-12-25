@@ -1,0 +1,33 @@
+// v0.6: str content equality/len, move-only String, try_from Result, OOM handler hook
+fn main() -> i32 {
+    let a: str = "hello";
+    let b: str = "hello";
+    if a != b { return 1; }
+    if a.len() != 5 { return 2; }
+
+    var s = String.from("hi");
+    s.push_str(" there");
+    s.push_char('!');
+    if s.len() != 9 { return 3; }
+    if s.as_str() != "hi there!" { return 4; }
+    if s.is_empty() { return 5; }
+
+    let r = s.try_push_str(" ok");
+    if let err _e = r {
+        return 6;
+    }
+    if s.as_str() != "hi there! ok" { return 7; }
+
+    let moved = mov s;
+    if moved.len() != 12 { return 8; }
+
+    let _ = String.try_from("test");
+
+    var oom_hook_ok = false;
+    @raw(mut oom_hook_ok) {
+        cb_set_oom_handler(nullptr);
+        oom_hook_ok = true;
+    }
+    if !oom_hook_ok { return 9; }
+    return 0;
+}

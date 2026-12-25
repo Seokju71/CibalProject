@@ -1,0 +1,6 @@
+// Module: service (imports math via alias; re-exposes compute only)
+import math as m;
+
+pub fn compute(x: i32) -> i32 {
+    return m.add_with_bias(x, m.BASE);
+}

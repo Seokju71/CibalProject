@@ -1,0 +1,8 @@
+// FAIL E2008: struct 캐스트 불가
+struct P { x: i32 = 0; }
+
+fn main() -> i32 {
+    let p = P { x: 1 };
+    let b: i32 = p as i32;
+    return b;
+}

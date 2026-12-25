@@ -1,0 +1,31 @@
+// v2.0: Tagged union payload enums + match payload binding (zero STL C++11)
+enum Event {
+    NoteOn(i32),
+    Gain(f32),
+    Stop,
+}
+
+fn eval_event(ev: Event) -> i32 {
+    return match ev {
+        Event.NoteOn(note) => note,
+        .Gain(g) => (g * 100.0) as i32,
+        Event.Stop => 0,
+    };
+}
+
+fn main() -> i32 {
+    let e1 = Event.NoteOn(60);
+    let e2 = Event.Gain(0.5);
+    let e3: Event = .Stop;
+    if eval_event(e1) != 60 { return 1; }
+    if eval_event(e2) != 50 { return 2; }
+    if eval_event(e3) != 0 { return 3; }
+
+    var hit = 0;
+    match e1 {
+        .NoteOn(n) => { hit = n + 9; }
+        _ => { hit = -1; }
+    }
+    if hit != 69 { return 4; }
+    return 0;
+}

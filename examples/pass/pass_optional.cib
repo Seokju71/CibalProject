@@ -1,0 +1,13 @@
+// PASS: const lvalue 복사 래핑 + if let 좁힘 (SPEC §7, 검토 P0-1)
+fn main() -> i32 {
+    let n: i32 = 10;
+    let o: i32? = some n;
+    var m: i32? = some 1;
+    if let mut v = m {
+        v = 5;
+    }
+    if let w = m {
+        return w;
+    }
+    return 0;
+}

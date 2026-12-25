@@ -1,0 +1,9 @@
+// Entry: main (only imports service; math is automatically built and linked!)
+import service { compute };
+
+fn main() -> i32 {
+    let val = compute(3);
+    println("compute(3)={val}");
+    if val != 15 { return 1; }
+    return 0;
+}

@@ -1,0 +1,9 @@
+// PASS: brw 다중 빌림 (SPEC §7 배타 규칙)
+fn show(x: i32) -> i32 { return x; }
+
+fn main() -> i32 {
+    var v: i32 = 1;
+    brw a = v;
+    brw b = v;
+    return show(a) + show(b);
+}

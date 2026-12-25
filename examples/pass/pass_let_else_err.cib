@@ -1,0 +1,22 @@
+// v1.8: let v = expr else err e { ... }; error-converting early exit
+fn parse_pos(x: i32) -> Result<i32, i32> {
+    if x <= 0 { return err 10; }
+    return ok x;
+}
+
+fn double_pos(x: i32) -> Result<i32, i32> {
+    let v = parse_pos(x) else err e {
+        return err (e + 1);
+    };
+    return ok (v * 2);
+}
+
+fn main() -> i32 {
+    if let ok a = double_pos(5) {
+        if a != 10 { return 1; }
+    }
+    if let err code = double_pos(-3) {
+        if code != 11 { return 2; }
+    }
+    return 0;
+}

@@ -1,0 +1,10 @@
+// PASS: 이동 전용 타입을 T? payload로 허용 (E2013 폐지 전환)
+struct M { v: i32 = 0; }
+
+fn main() -> i32 {
+    let o: M? = some M { v: 1 };
+    if let m = o {
+        if m.v != 1 { return 1; }
+    }
+    return 0;
+}

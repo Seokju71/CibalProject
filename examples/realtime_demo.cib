@@ -1,0 +1,51 @@
+// Realtime & Concurrency Demo — readable grouped imports, empty defaults, methods (zero @raw!)
+import core.{atomic, ringbuf, arena, dsp};
+import vendor.sdl2;
+
+@realtime fn produce_block(
+    mut rb: RingBufferF32,
+    mut frames: AtomicU64,
+    mut scratch: ScratchArena,
+    count: i32
+) -> i32 {
+    let off = scratch.alloc(4, 4);
+    if off < 0 {
+        return -1;
+    }
+    var pushed = 0;
+    for i in 0..count {
+        let s = soft_clip((i as f32) * 0.25 - 0.5);
+        if rb.push(s) {
+            pushed += 1;
+        }
+    }
+    let _ = scratch.write_i32(off, pushed);
+    let _ = frames.fetch_add(pushed as u64);
+    return off;
+}
+
+fn main() -> i32 {
+    var rb = RingBufferF32 {};
+    var frames = AtomicU64 {};
+    var scratch = ScratchArena {};
+
+    let off = produce_block(rb, frames, scratch, 8);
+    if off < 0 { return 1; }
+    if rb.len() != 8 { return 2; }
+    if frames.load() != 8 { return 3; }
+
+    let written = scratch.read_i32(off) orelse -1;
+    if written != 8 { return 4; }
+    scratch.reset();
+    if scratch.used() != 0 { return 5; }
+
+    let first = rb.pop() orelse 99.0;
+    if first > 0.0 { return 6; }
+    if rb.len() != 7 { return 7; }
+
+    let maj = version_major();
+    if maj < 2 { return 8; }
+    let t0 = get_ticks();
+    println("realtime_demo ok: pushed={written}, first={first}, sdl_major={maj}, ticks={t0}");
+    return 0;
+}

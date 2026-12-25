@@ -1,0 +1,21 @@
+// v0.7: zero-heap print/println interpolation + f"..." owned String interpolation
+fn greet(who: str) {
+    println("Hello, {who}!");
+}
+
+fn main() -> i32 {
+    let name: str = "Cibal";
+    let ver = 7;
+    let ok_flag = true;
+    let tag = 'v';
+    let owned = String.from("ready");
+
+    print("status: ");
+    println("{tag}{ver} {name} ok={ok_flag} s={owned}");
+    println();
+
+    let msg = f"hi {name}: {ver + 1} (100%) {{braces}}";
+    if msg.as_str() != "hi Cibal: 8 (100%) {braces}" { return 1; }
+    greet(msg.as_str());
+    return 0;
+}

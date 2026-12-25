@@ -1,0 +1,23 @@
+// PASS: ok/err 생성, 빌림 복사 오류 전파 (SPEC §7, 검토 P0-1)
+fn inner() -> Result<i32, i32> {
+    return err 42;
+}
+
+fn outer() -> Result<i32, i32> {
+    let r: Result<i32, i32> = inner();
+    if let err e = r {
+        return err e;
+    }
+    if let ok v = r {
+        return ok v;
+    }
+    return err 0;
+}
+
+fn main() -> i32 {
+    let r: Result<i32, i32> = outer();
+    if let ok v = r {
+        return v;
+    }
+    return 0;
+}

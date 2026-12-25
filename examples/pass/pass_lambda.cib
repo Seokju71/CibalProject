@@ -1,0 +1,23 @@
+// v2.1: C++11 lambdas and closures (expression body, block body with if/for, zero-arg, capture)
+fn main() -> i32 {
+    let scale = 3;
+    let mul = |x: i32| -> i32 { return x * scale; };
+    let add = |a: i32, b: i32| a + b;
+    let zero = || 42;
+    let sum_even = |n: i32| -> i32 {
+        var acc = 0;
+        for i in 0..=n {
+            if i % 2 == 0 {
+                acc += i;
+            }
+        }
+        return acc;
+    };
+
+    if mul(7) != 21 { return 1; }
+    if add(10, 5) != 15 { return 2; }
+    if zero() != 42 { return 3; }
+    if sum_even(6) != 12 { return 4; }
+
+    return 0;
+}

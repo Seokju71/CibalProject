@@ -1,0 +1,89 @@
+name: Cibal Cross-Platform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run transpiler unit & integration tests
+        run: cargo test --manifest-path transpiler/Cargo.toml
+
+      - name: Build release binary (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          cargo build --release --manifest-path transpiler/Cargo.toml
+          mkdir -p bin
+          cp transpiler/target/release/cibal bin/cibal
+
+      - name: Build release binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path transpiler/Cargo.toml
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          Copy-Item transpiler/target/release/cibal.exe bin/cibal.exe
+
+      - name: Run core library & sample verification (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p /tmp/cibal_core_ci
+          CXX=$(command -v clang++ || command -v g++)
+          for mod in fs time thread atomic ringbuf arena dsp math io strutil; do
+            "$GITHUB_WORKSPACE/bin/cibal" check "$GITHUB_WORKSPACE/lib/core/$mod.cib"
+            "$GITHUB_WORKSPACE/bin/cibal" build "$GITHUB_WORKSPACE/lib/core/$mod.cib"
+            $CXX -std=c++11 -c "$GITHUB_WORKSPACE/lib/core/$mod.cpp" -o "/tmp/cibal_core_ci/$mod.o"
+          done
+          "$GITHUB_WORKSPACE/bin/cibal" check "$GITHUB_WORKSPACE/lib/core/env.cib"
+          printf 'import core.env;\nfn main() -> i32 { let _ = env.pid(); return 0; }\n' > /tmp/cibal_core_ci/env_smoke.cib
+          "$GITHUB_WORKSPACE/bin/cibal" run /tmp/cibal_core_ci/env_smoke.cib
+          ./bin/cibal run examples/pass/pass_span.cib
+          ./bin/cibal run examples/pass/pass_vec.cib
+          ./bin/cibal run examples/pass/pass_realtime.cib
+          ./bin/cibal run examples/pass/pass_lambda.cib
+
+      - name: Verify Windows .exe build & run
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:TEMP\cibal_core_ci" | Out-Null
+          $cxx = if (Get-Command clang++ -ErrorAction SilentlyContinue) { "clang++" } else { "g++" }
+          foreach ($mod in @("fs","time","thread","atomic","ringbuf","arena","dsp","math","io","strutil")) {
+            .\bin\cibal.exe check "lib\core\$mod.cib"
+            .\bin\cibal.exe build "lib\core\$mod.cib"
+            & $cxx -std=c++11 -c "lib\core\$mod.cpp" -o "$env:TEMP\cibal_core_ci\$mod.o"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          .\bin\cibal.exe check "lib\core\env.cib"
+          Set-Content -Path "$env:TEMP\cibal_core_ci\env_smoke.cib" -Value "import core.env;`nfn main() -> i32 { let _ = env.pid(); return 0; }"
+          .\bin\cibal.exe run "$env:TEMP\cibal_core_ci\env_smoke.cib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\bin\cibal.exe run examples\pass\pass_span.cib
+          .\bin\cibal.exe run examples\pass\pass_vec.cib
+          .\bin\cibal.exe run examples\pass\pass_realtime.cib
+          .\bin\cibal.exe run examples\pass\pass_lambda.cib
+
+      - name: Verify legacy macOS (<10.12) time.cib compile path
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p /tmp/cibal_time_legacy
+          cd /tmp/cibal_time_legacy
+          "$GITHUB_WORKSPACE/bin/cibal" build "$GITHUB_WORKSPACE/lib/core/time.cib"
+          clang++ -std=c++11 -mmacosx-version-min=10.11 -c time.cpp -o time.o

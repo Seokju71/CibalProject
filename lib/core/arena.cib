@@ -1,0 +1,67 @@
+// core.arena — Fixed-capacity ScratchArena bump allocator (pure Cibal, zero @raw, zero heap alloc, @realtime)
+
+pub const ARENA_CAP: i32 = 4096;
+
+pub @copy struct ScratchArena {
+    buf: [4096]u8;
+    offset: i32 = 0;
+}
+
+impl ScratchArena {
+    @realtime fn alloc(mut self, size: i32, align: i32) -> i32 { return arena_alloc(self, size, align); }
+    @realtime fn write_i32(mut self, off: i32, val: i32) -> bool { return arena_write_i32(self, off, val); }
+    @realtime fn read_i32(self, off: i32) -> i32? { return arena_read_i32(self, off); }
+    @realtime fn used(self) -> i32 { return arena_used(self); }
+    @realtime fn remaining(self) -> i32 { return arena_remaining(self); }
+    @realtime fn reset(mut self) { arena_reset(self); }
+}
+
+@realtime pub fn arena_alloc(mut a: ScratchArena, size: i32, align: i32) -> i32 {
+    if size <= 0 || align <= 0 {
+        return -1;
+    }
+    var aligned = a.offset;
+    let rem = aligned % align;
+    if rem != 0 {
+        aligned += align - rem;
+    }
+    if aligned + size > 4096 {
+        return -1;
+    }
+    a.offset = aligned + size;
+    return aligned;
+}
+
+@realtime pub fn arena_write_i32(mut a: ScratchArena, off: i32, val: i32) -> bool {
+    if off < 0 || off + 4 > 4096 {
+        return false;
+    }
+    a.buf[off] = (val & 0xFF) as u8;
+    a.buf[off + 1] = ((val >> 8) & 0xFF) as u8;
+    a.buf[off + 2] = ((val >> 16) & 0xFF) as u8;
+    a.buf[off + 3] = ((val >> 24) & 0xFF) as u8;
+    return true;
+}
+
+@realtime pub fn arena_read_i32(brw a: ScratchArena, off: i32) -> i32? {
+    if off < 0 || off + 4 > 4096 {
+        return nil;
+    }
+    let b0 = a.buf[off] as u32;
+    let b1 = (a.buf[off + 1] as u32) << 8;
+    let b2 = (a.buf[off + 2] as u32) << 16;
+    let b3 = (a.buf[off + 3] as u32) << 24;
+    return some ((b0 | b1 | b2 | b3) as i32);
+}
+
+@realtime pub fn arena_used(brw a: ScratchArena) -> i32 {
+    return a.offset;
+}
+
+@realtime pub fn arena_remaining(brw a: ScratchArena) -> i32 {
+    return 4096 - a.offset;
+}
+
+@realtime pub fn arena_reset(mut a: ScratchArena) {
+    a.offset = 0;
+}

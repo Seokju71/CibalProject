@@ -1,0 +1,45 @@
+// Real SDL2 audio callback + core.{thread, atomic, ringbuf, dsp, env} demo (zero @raw!)
+import core.{atomic, ringbuf, dsp, env, thread};
+import vendor.sdl2;
+
+fn main() -> i32 {
+    // 1. OS thread spawn + join + Mutex + CondVar
+    var mtx = mutex_new();
+    var cv = cond_new();
+    var task = spawn_sum_task(100);
+    let w_res = task.join();
+
+    mtx.lock();
+    cv.signal();
+    mtx.unlock();
+    cv.free();
+    mtx.free();
+    if w_res != 5050 { return 1; }
+
+    // 2. RingBuffer + Atomic + DSP
+    var rb = RingBufferF32 {};
+    var total_frames = AtomicU64 {};
+    let freq_a4 = midi_to_hz(69.0);
+    for i in 0..32 {
+        let s = soft_clip((i as f32) * 0.05);
+        let _ = rb.push(s);
+    }
+    let _ = total_frames.fetch_add(rb.len() as u64);
+
+    // 3. Real SDL2 audio callback (dummy driver fallback for headless CI)
+    let _ = env.set("SDL_AUDIODRIVER", "dummy");
+    var callbacks = 0;
+    var rendered = 0;
+    if init_audio() {
+        var dev = open_audio_sine(freq_a4, 48000, 256);
+        delay_ms(20);
+        callbacks = audio_sine_callbacks(dev);
+        rendered = audio_sine_frames(dev);
+        close_audio_sine(dev);
+        sdl2.quit();
+    }
+
+    let first_rb = rb.pop() orelse -1.0;
+    println("audio_callback_demo ok: thread_sum={w_res}, a4_hz={freq_a4}, rb_frames={total_frames.load()}, first={first_rb}, sdl_callbacks={callbacks}, rendered={rendered}");
+    return 0;
+}

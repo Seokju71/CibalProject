@@ -1,0 +1,5 @@
+// FAIL E3007: 값 식 이동 불가
+fn main() -> i32 {
+    var t: i32 = mov 1;
+    return t;
+}

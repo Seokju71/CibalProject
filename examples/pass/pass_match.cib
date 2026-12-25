@@ -1,0 +1,37 @@
+// v0.4-3 + v0.5: match statement and match expression (Result, Optional, enum, int)
+enum State { Idle, Run, Stop }
+
+fn eval_result(r: Result<i32, i32>) -> i32 {
+    return match r {
+        ok v => v * 2,
+        err e => -e,
+    };
+}
+
+fn eval_opt(o: i32?) -> i32 {
+    var out_v = 0;
+    match o {
+        some v => { out_v = v + 1; },
+        nil => out_v = -1,
+    }
+    return out_v;
+}
+
+fn state_code(s: State) -> i32 {
+    return match s {
+        .Idle => 0,
+        State.Run => 1,
+        .Stop => 2,
+    };
+}
+
+fn main() -> i32 {
+    if eval_result(ok 6) != 12 { return 1; }
+    if eval_result(err 4) != -4 { return 2; }
+    if eval_opt(some 9) != 10 { return 3; }
+    if eval_opt(nil) != -1 { return 4; }
+    if state_code(.Idle) != 0 { return 5; }
+    if state_code(.Run) != 1 { return 6; }
+    if state_code(.Stop) != 2 { return 7; }
+    return 0;
+}

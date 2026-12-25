@@ -1,0 +1,323 @@
+// core.thread — Cross-platform Thread, Mutex, and CondVar (POSIX pthread / Win32, no STL)
+@link("pthread");
+@raw {
+#include <stdint.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
+
+struct CB_ThreadState {
+#ifdef _WIN32
+    HANDLE handle;
+#else
+    pthread_t handle;
+#endif
+    int active;
+    void (*fn_ptr)(void*);
+    void* user_arg;
+};
+
+#ifdef _WIN32
+static DWORD WINAPI cb_thread_entry(LPVOID arg) {
+    CB_ThreadState* st = reinterpret_cast<CB_ThreadState*>(arg);
+    if (st && st->fn_ptr) {
+        st->fn_ptr(st->user_arg);
+    }
+    return 0;
+}
+#else
+static void* cb_thread_entry(void* arg) {
+    CB_ThreadState* st = reinterpret_cast<CB_ThreadState*>(arg);
+    if (st && st->fn_ptr) {
+        st->fn_ptr(st->user_arg);
+    }
+    return nullptr;
+}
+#endif
+
+struct CB_MutexState {
+#ifdef _WIN32
+    CRITICAL_SECTION cs;
+#else
+    pthread_mutex_t mtx;
+#endif
+    int initialized;
+};
+
+struct CB_CondState {
+#ifdef _WIN32
+    CONDITION_VARIABLE cv;
+#else
+    pthread_cond_t cv;
+#endif
+    int initialized;
+};
+
+struct CB_SumTaskCtx {
+    int n;
+    int result;
+};
+
+static void cb_sum_task_entry(void* arg) {
+    CB_SumTaskCtx* ctx = reinterpret_cast<CB_SumTaskCtx*>(arg);
+    int sum = 0;
+    for (int i = 1; i <= ctx->n; ++i) {
+        sum += i;
+    }
+    ctx->result = sum;
+}
+}
+
+pub @copy struct ThreadHandle {
+    ptr: usize = 0;
+}
+
+pub @copy struct TaskHandle {
+    thread_ptr: usize = 0;
+    ctx_ptr: usize = 0;
+}
+
+pub @copy struct Mutex {
+    ptr: usize = 0;
+}
+
+pub @copy struct CondVar {
+    ptr: usize = 0;
+}
+
+impl TaskHandle {
+    fn join(mut self) -> i32 { return task_join(self); }
+}
+
+impl Mutex {
+    fn lock(mut self) { mutex_lock(self); }
+    fn unlock(mut self) { mutex_unlock(self); }
+    fn free(mut self) { mutex_free(self); }
+}
+
+impl CondVar {
+    fn wait(mut self, mut m: Mutex) { cond_wait(self, m); }
+    fn signal(mut self) { cond_signal(self); }
+    fn broadcast(mut self) { cond_broadcast(self); }
+    fn free(mut self) { cond_free(self); }
+}
+
+pub fn thread_spawn_raw(fn_ptr: usize, user_arg: usize) -> ThreadHandle {
+    var h = ThreadHandle { ptr: 0 };
+    @raw(val fn_ptr, val user_arg, mut h) {
+        CB_ThreadState* st = reinterpret_cast<CB_ThreadState*>(malloc(sizeof(CB_ThreadState)));
+        if (st != nullptr && fn_ptr != 0) {
+            st->fn_ptr = reinterpret_cast<void (*)(void*)>(fn_ptr);
+            st->user_arg = reinterpret_cast<void*>(user_arg);
+            st->active = 1;
+#ifdef _WIN32
+            st->handle = CreateThread(nullptr, 0, cb_thread_entry, st, 0, nullptr);
+            if (st->handle != nullptr) {
+                h.ptr = reinterpret_cast<uintptr_t>(st);
+            } else {
+                free(st);
+            }
+#else
+            if (pthread_create(&st->handle, nullptr, cb_thread_entry, st) == 0) {
+                h.ptr = reinterpret_cast<uintptr_t>(st);
+            } else {
+                free(st);
+            }
+#endif
+        } else if (st != nullptr) {
+            free(st);
+        }
+    }
+    return h;
+}
+
+pub fn thread_is_valid(brw t: ThreadHandle) -> bool {
+    return t.ptr != 0;
+}
+
+pub fn spawn_sum_task(n: i32) -> TaskHandle {
+    var fn_addr: usize = 0;
+    var ctx_addr: usize = 0;
+    @raw(val n, mut fn_addr, mut ctx_addr) {
+        CB_SumTaskCtx* ctx = reinterpret_cast<CB_SumTaskCtx*>(malloc(sizeof(CB_SumTaskCtx)));
+        if (ctx != nullptr) {
+            ctx->n = n;
+            ctx->result = 0;
+            fn_addr = reinterpret_cast<uintptr_t>(cb_sum_task_entry);
+            ctx_addr = reinterpret_cast<uintptr_t>(ctx);
+        }
+    }
+    let h = thread_spawn_raw(fn_addr, ctx_addr);
+    return TaskHandle { thread_ptr: h.ptr, ctx_ptr: ctx_addr };
+}
+
+pub fn task_join(mut t: TaskHandle) -> i32 {
+    var h = ThreadHandle { ptr: t.thread_ptr };
+    let _ = thread_join(h);
+    t.thread_ptr = h.ptr;
+    var res = 0;
+    @raw(mut t, mut res) {
+        CB_SumTaskCtx* ctx = reinterpret_cast<CB_SumTaskCtx*>(t.ctx_ptr);
+        if (ctx != nullptr) {
+            res = ctx->result;
+            free(ctx);
+            t.ctx_ptr = 0;
+        }
+    }
+    return res;
+}
+
+pub fn thread_join(mut t: ThreadHandle) -> bool {
+    var ok_flag: bool = false;
+    @raw(mut t, mut ok_flag) {
+        CB_ThreadState* st = reinterpret_cast<CB_ThreadState*>(t.ptr);
+        if (st != nullptr && st->active) {
+#ifdef _WIN32
+            WaitForSingleObject(st->handle, INFINITE);
+            CloseHandle(st->handle);
+#else
+            pthread_join(st->handle, nullptr);
+#endif
+            st->active = 0;
+            free(st);
+            t.ptr = 0;
+            ok_flag = true;
+        }
+    }
+    return ok_flag;
+}
+
+pub fn mutex_new() -> Mutex {
+    var m = Mutex { ptr: 0 };
+    @raw(mut m) {
+        CB_MutexState* st = reinterpret_cast<CB_MutexState*>(malloc(sizeof(CB_MutexState)));
+        if (st != nullptr) {
+#ifdef _WIN32
+            InitializeCriticalSection(&st->cs);
+#else
+            pthread_mutex_init(&st->mtx, nullptr);
+#endif
+            st->initialized = 1;
+            m.ptr = reinterpret_cast<uintptr_t>(st);
+        }
+    }
+    return m;
+}
+
+pub fn mutex_lock(mut m: Mutex) {
+    @raw(mut m) {
+        CB_MutexState* st = reinterpret_cast<CB_MutexState*>(m.ptr);
+        if (st != nullptr && st->initialized) {
+#ifdef _WIN32
+            EnterCriticalSection(&st->cs);
+#else
+            pthread_mutex_lock(&st->mtx);
+#endif
+        }
+    }
+}
+
+pub fn mutex_unlock(mut m: Mutex) {
+    @raw(mut m) {
+        CB_MutexState* st = reinterpret_cast<CB_MutexState*>(m.ptr);
+        if (st != nullptr && st->initialized) {
+#ifdef _WIN32
+            LeaveCriticalSection(&st->cs);
+#else
+            pthread_mutex_unlock(&st->mtx);
+#endif
+        }
+    }
+}
+
+pub fn mutex_free(mut m: Mutex) {
+    @raw(mut m) {
+        CB_MutexState* st = reinterpret_cast<CB_MutexState*>(m.ptr);
+        if (st != nullptr && st->initialized) {
+#ifdef _WIN32
+            DeleteCriticalSection(&st->cs);
+#else
+            pthread_mutex_destroy(&st->mtx);
+#endif
+            st->initialized = 0;
+            free(st);
+            m.ptr = 0;
+        }
+    }
+}
+
+pub fn cond_new() -> CondVar {
+    var c = CondVar { ptr: 0 };
+    @raw(mut c) {
+        CB_CondState* st = reinterpret_cast<CB_CondState*>(malloc(sizeof(CB_CondState)));
+        if (st != nullptr) {
+#ifdef _WIN32
+            InitializeConditionVariable(&st->cv);
+#else
+            pthread_cond_init(&st->cv, nullptr);
+#endif
+            st->initialized = 1;
+            c.ptr = reinterpret_cast<uintptr_t>(st);
+        }
+    }
+    return c;
+}
+
+pub fn cond_wait(mut c: CondVar, mut m: Mutex) {
+    @raw(mut c, mut m) {
+        CB_CondState* cs = reinterpret_cast<CB_CondState*>(c.ptr);
+        CB_MutexState* ms = reinterpret_cast<CB_MutexState*>(m.ptr);
+        if (cs != nullptr && cs->initialized && ms != nullptr && ms->initialized) {
+#ifdef _WIN32
+            SleepConditionVariableCS(&cs->cv, &ms->cs, INFINITE);
+#else
+            pthread_cond_wait(&cs->cv, &ms->mtx);
+#endif
+        }
+    }
+}
+
+pub fn cond_signal(mut c: CondVar) {
+    @raw(mut c) {
+        CB_CondState* cs = reinterpret_cast<CB_CondState*>(c.ptr);
+        if (cs != nullptr && cs->initialized) {
+#ifdef _WIN32
+            WakeConditionVariable(&cs->cv);
+#else
+            pthread_cond_signal(&cs->cv);
+#endif
+        }
+    }
+}
+
+pub fn cond_broadcast(mut c: CondVar) {
+    @raw(mut c) {
+        CB_CondState* cs = reinterpret_cast<CB_CondState*>(c.ptr);
+        if (cs != nullptr && cs->initialized) {
+#ifdef _WIN32
+            WakeAllConditionVariable(&cs->cv);
+#else
+            pthread_cond_broadcast(&cs->cv);
+#endif
+        }
+    }
+}
+
+pub fn cond_free(mut c: CondVar) {
+    @raw(mut c) {
+        CB_CondState* cs = reinterpret_cast<CB_CondState*>(c.ptr);
+        if (cs != nullptr && cs->initialized) {
+#ifdef _WIN32
+            // Win32 CONDITION_VARIABLE requires no destroy call
+#else
+            pthread_cond_destroy(&cs->cv);
+#endif
+            cs->initialized = 0;
+            free(cs);
+            c.ptr = 0;
+        }
+    }
+}

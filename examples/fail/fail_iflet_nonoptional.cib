@@ -1,0 +1,8 @@
+// FAIL E2004: if let 대상이 T?가 아님
+fn main() -> i32 {
+    let x: i32 = 1;
+    if let v = x {
+        return v;
+    }
+    return 0;
+}

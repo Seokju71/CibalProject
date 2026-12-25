@@ -1,0 +1,6 @@
+// PASS: var 소유 이동 (SPEC §7, 검토 P0-2)
+fn main() -> i32 {
+    var src: i32 = 7;
+    var dst: i32 = mov src;
+    return dst;
+}

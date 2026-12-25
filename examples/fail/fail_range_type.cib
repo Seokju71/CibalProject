@@ -1,0 +1,7 @@
+// FAIL E2011: range 끝점이 i32가 아님 (검토 P1-7)
+fn main() -> i32 {
+    var n: i64 = 3;
+    for i in 0..n {
+    }
+    return 0;
+}

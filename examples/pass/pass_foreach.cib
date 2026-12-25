@@ -1,0 +1,40 @@
+// v1.4 + v1.7: for-in iteration (const, mut, index, wildcard) over arrays, Vec<T>, and literals
+fn main() -> i32 {
+    let arr: [4]i32 = [1, 2, 3, 4];
+    var sum = 0;
+    for x in arr {
+        sum += x;
+    }
+    if sum != 10 { return 1; }
+
+    var m_arr: [3]i32 = [1, 2, 3];
+    for mut x in m_arr {
+        x *= 2;
+    }
+    if m_arr[0] != 2 || m_arr[1] != 4 || m_arr[2] != 6 { return 2; }
+
+    var wsum: usize = 0;
+    for i, mut x in m_arr {
+        x += i as i32;
+        wsum += i;
+    }
+    if wsum != 3 || m_arr[2] != 8 { return 3; }
+
+    var v: Vec<i32> = Vec.new();
+    v.push(10);
+    v.push(20);
+    v.push(30);
+    var vsum = 0;
+    for idx, n in v {
+        vsum += n + (idx as i32);
+    }
+    if vsum != 63 { return 4; }
+
+    var cnt = 0;
+    for _ in [7, 8, 9] {
+        cnt += 1;
+    }
+    if cnt != 3 { return 5; }
+
+    return 0;
+}

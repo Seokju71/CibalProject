@@ -1,0 +1,16 @@
+// PASS: 상속, 리터럴 순서 재배열, super 호출 (SPEC §6)
+struct Parent { x: i32 = 0; }
+struct Child: Parent { tag: i32 = 0; }
+
+impl Parent {
+    fn base(self) -> i32 { return self.x; }
+}
+
+impl Child {
+    fn total(self) -> i32 { return super.base() + self.tag; }
+}
+
+fn main() -> i32 {
+    let c = Child { tag: 7, x: 1 };
+    return c.total();
+}

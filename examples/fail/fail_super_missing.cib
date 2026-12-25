@@ -1,0 +1,9 @@
+// FAIL E4003: 직계 부모에 없는 super 호출
+struct P { x: i32 = 0; }
+struct C: P { tag: i32 = 0; }
+
+impl C {
+    fn f(self) -> i32 { return super.g(); }
+}
+
+fn main() -> i32 { return 0; }

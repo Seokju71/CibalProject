@@ -1,0 +1,13 @@
+// PASS: @copy struct의 T?/Result 필드 (SPEC §6, 검토 P0-3)
+@copy struct C {
+    o: i32?;
+    r: Result<i32, i32>;
+}
+
+fn main() -> i32 {
+    let c = C { o: some 3, r: ok 1 };
+    if let v = c.o {
+        return v;
+    }
+    return 0;
+}

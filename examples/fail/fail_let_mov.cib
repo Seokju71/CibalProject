@@ -1,0 +1,6 @@
+// FAIL E3007: let은 const T — 이동 불가 (검토 P0-2)
+fn main() -> i32 {
+    let src: i32 = 7;
+    var dst: i32 = mov src;
+    return dst;
+}

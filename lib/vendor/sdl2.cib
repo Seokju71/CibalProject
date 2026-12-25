@@ -1,0 +1,394 @@
+// vendor.sdl2 — SDL2 C binding (@link("SDL2"))
+// Note: pure Cibal bindings are used wherever supported. `@raw` is only kept
+// for SDL_Event union polling (poll_should_quit) and the C audio callback
+// context (open_audio_sine / audio_sine_* / close_audio_sine).
+@link("SDL2");
+@header("stdint.h");
+@header("SDL2/SDL.h");
+
+// ---------------------------------------------------------------------------
+// C bindings (opaque types, structs, functions)
+// ---------------------------------------------------------------------------
+
+extern type SDL_Window;
+extern type SDL_Renderer;
+
+extern struct SDL_Rect {
+    x: i32;
+    y: i32;
+    w: i32;
+    h: i32;
+}
+
+extern struct SDL_version {
+    major: u8;
+    minor: u8;
+    patch: u8;
+}
+
+extern fn SDL_Init(flags: u32) -> i32;
+extern fn SDL_Quit();
+extern fn SDL_GetTicks() -> u32;
+extern fn SDL_Delay(ms: u32);
+extern fn SDL_GetError() -> str;
+extern fn SDL_GetVersion(mut ver: SDL_version);
+
+extern fn SDL_CreateWindow(title: str, x: i32, y: i32, w: i32, h: i32, flags: u32) -> SDL_Window;
+extern fn SDL_DestroyWindow(win: SDL_Window);
+extern fn SDL_CreateRenderer(win: SDL_Window, index: i32, flags: u32) -> SDL_Renderer;
+extern fn SDL_DestroyRenderer(ren: SDL_Renderer);
+extern fn SDL_SetRenderDrawColor(ren: SDL_Renderer, r: u8, g: u8, b: u8, a: u8) -> i32;
+extern fn SDL_RenderClear(ren: SDL_Renderer) -> i32;
+extern fn SDL_RenderFillRect(ren: SDL_Renderer, brw rect: SDL_Rect) -> i32;
+extern fn SDL_RenderDrawRect(ren: SDL_Renderer, brw rect: SDL_Rect) -> i32;
+extern fn SDL_RenderDrawLine(ren: SDL_Renderer, x1: i32, y1: i32, x2: i32, y2: i32) -> i32;
+extern fn SDL_RenderPresent(ren: SDL_Renderer);
+
+// ---------------------------------------------------------------------------
+// SDL2 constants
+// ---------------------------------------------------------------------------
+
+const SDL_INIT_TIMER: u32 = 0x00000001;
+const SDL_INIT_AUDIO: u32 = 0x00000010;
+const SDL_INIT_VIDEO: u32 = 0x00000020;
+
+const SDL_WINDOWPOS_CENTERED: i32 = 0x2FFF0000;
+const SDL_WINDOW_SHOWN: u32 = 0x00000004;
+
+const SDL_RENDERER_SOFTWARE: u32 = 0x00000001;
+const SDL_RENDERER_ACCELERATED: u32 = 0x00000002;
+const SDL_RENDERER_PRESENTVSYNC: u32 = 0x00000004;
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+pub @copy struct Color {
+    r: i32;
+    g: i32;
+    b: i32;
+    a: i32 = 255;
+}
+
+pub @copy struct Rect {
+    x: i32;
+    y: i32;
+    w: i32;
+    h: i32;
+}
+
+pub @copy struct Window {
+    ptr: SDL_Window;
+}
+
+pub @copy struct Renderer {
+    ptr: SDL_Renderer;
+}
+
+pub @copy struct AudioSine {
+    ptr: usize = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Window / Renderer methods
+// ---------------------------------------------------------------------------
+
+impl Window {
+    fn is_valid(self) -> bool {
+        return self.ptr != nil;
+    }
+
+    fn create_renderer(self) -> Renderer {
+        if self.ptr == nil {
+            return Renderer { ptr: nil };
+        }
+        let hw_flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC;
+        var r = SDL_CreateRenderer(self.ptr, -1, hw_flags);
+        if r == nil {
+            r = SDL_CreateRenderer(self.ptr, -1, SDL_RENDERER_SOFTWARE);
+        }
+        return Renderer { ptr: r };
+    }
+
+    fn close(mut self) {
+        if self.ptr != nil {
+            SDL_DestroyWindow(self.ptr);
+            self.ptr = nil;
+        }
+    }
+}
+
+impl Renderer {
+    fn is_valid(self) -> bool {
+        return self.ptr != nil;
+    }
+
+    fn set_color(mut self, color: Color) {
+        if self.ptr != nil {
+            let _ = SDL_SetRenderDrawColor(
+                self.ptr,
+                color.r as u8,
+                color.g as u8,
+                color.b as u8,
+                color.a as u8
+            );
+        }
+    }
+
+    fn clear(mut self) {
+        if self.ptr != nil {
+            let _ = SDL_RenderClear(self.ptr);
+        }
+    }
+
+    fn fill_rect(mut self, rect: Rect) {
+        if self.ptr != nil {
+            let rc = SDL_Rect { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+            let _ = SDL_RenderFillRect(self.ptr, rc);
+        }
+    }
+
+    fn draw_rect(mut self, rect: Rect) {
+        if self.ptr != nil {
+            let rc = SDL_Rect { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+            let _ = SDL_RenderDrawRect(self.ptr, rc);
+        }
+    }
+
+    fn draw_line(mut self, x1: i32, y1: i32, x2: i32, y2: i32) {
+        if self.ptr != nil {
+            let _ = SDL_RenderDrawLine(self.ptr, x1, y1, x2, y2);
+        }
+    }
+
+    fn present(mut self) {
+        if self.ptr != nil {
+            SDL_RenderPresent(self.ptr);
+        }
+    }
+
+    fn close(mut self) {
+        if self.ptr != nil {
+            SDL_DestroyRenderer(self.ptr);
+            self.ptr = nil;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle & utilities
+// ---------------------------------------------------------------------------
+
+pub fn init_timer() -> bool {
+    return SDL_Init(SDL_INIT_TIMER) == 0;
+}
+
+pub fn init_audio() -> bool {
+    return SDL_Init(SDL_INIT_AUDIO) == 0;
+}
+
+pub fn init_video() -> bool {
+    return SDL_Init(SDL_INIT_VIDEO) == 0;
+}
+
+pub fn quit() {
+    SDL_Quit();
+}
+
+pub fn get_ticks() -> u32 {
+    return SDL_GetTicks();
+}
+
+pub fn delay_ms(ms: u32) {
+    SDL_Delay(ms);
+}
+
+pub fn get_error() -> str {
+    return SDL_GetError();
+}
+
+pub fn version_major() -> i32 {
+    var ver = SDL_version { major: 0, minor: 0, patch: 0 };
+    SDL_GetVersion(ver);
+    return ver.major as i32;
+}
+
+// ---------------------------------------------------------------------------
+// Window & Renderer free-function wrappers
+// ---------------------------------------------------------------------------
+
+pub fn create_window(title: str, w: i32, h: i32) -> Window {
+    let p = SDL_CreateWindow(
+        title,
+        SDL_WINDOWPOS_CENTERED,
+        SDL_WINDOWPOS_CENTERED,
+        w,
+        h,
+        SDL_WINDOW_SHOWN
+    );
+    return Window { ptr: p };
+}
+
+pub fn is_window_valid(brw win: Window) -> bool {
+    return win.is_valid();
+}
+
+pub fn destroy_window(mut win: Window) {
+    win.close();
+}
+
+pub fn create_renderer(brw win: Window) -> Renderer {
+    return win.create_renderer();
+}
+
+pub fn is_renderer_valid(brw ren: Renderer) -> bool {
+    return ren.is_valid();
+}
+
+pub fn destroy_renderer(mut ren: Renderer) {
+    ren.close();
+}
+
+pub fn set_draw_color(mut ren: Renderer, r: i32, g: i32, b: i32, a: i32) {
+    ren.set_color(Color { r: r, g: g, b: b, a: a });
+}
+
+pub fn clear(mut ren: Renderer) {
+    ren.clear();
+}
+
+pub fn fill_rect(mut ren: Renderer, x: i32, y: i32, w: i32, h: i32) {
+    ren.fill_rect(Rect { x: x, y: y, w: w, h: h });
+}
+
+pub fn draw_rect(mut ren: Renderer, x: i32, y: i32, w: i32, h: i32) {
+    ren.draw_rect(Rect { x: x, y: y, w: w, h: h });
+}
+
+pub fn draw_line(mut ren: Renderer, x1: i32, y1: i32, x2: i32, y2: i32) {
+    ren.draw_line(x1, y1, x2, y2);
+}
+
+pub fn present(mut ren: Renderer) {
+    ren.present();
+}
+
+// ---------------------------------------------------------------------------
+// Events (@raw required: SDL_Event is a C union)
+// ---------------------------------------------------------------------------
+
+pub fn poll_should_quit() -> bool {
+    var should_quit = false;
+    @raw(mut should_quit) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) {
+                should_quit = true;
+            } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) {
+                should_quit = true;
+            }
+        }
+    }
+    return should_quit;
+}
+
+// ---------------------------------------------------------------------------
+// Audio sine stream (@raw required: C callback function pointer + heap ctx)
+// ---------------------------------------------------------------------------
+
+@raw {
+#include <math.h>
+#include <stdlib.h>
+
+struct CB_AudioSineCtx {
+    float phase;
+    float freq;
+    float sample_rate;
+    int callbacks;
+    int frames_rendered;
+    SDL_AudioDeviceID dev;
+};
+
+static void cb_sdl_sine_callback(void* userdata, Uint8* stream, int len) {
+    CB_AudioSineCtx* ctx = reinterpret_cast<CB_AudioSineCtx*>(userdata);
+    int samples = len / static_cast<int>(sizeof(float));
+    float* out = reinterpret_cast<float*>(stream);
+    const float two_pi = 6.28318530718f;
+    for (int i = 0; i < samples; ++i) {
+        out[i] = sinf(ctx->phase) * 0.25f;
+        ctx->phase += (two_pi * ctx->freq) / ctx->sample_rate;
+        if (ctx->phase >= two_pi) {
+            ctx->phase -= two_pi;
+        }
+    }
+    ctx->callbacks += 1;
+    ctx->frames_rendered += samples;
+}
+}
+
+pub fn open_audio_sine(freq_hz: f32, sample_rate: i32, buffer_frames: i32) -> AudioSine {
+    var dev = AudioSine { ptr: 0 };
+    @raw(val freq_hz, val sample_rate, val buffer_frames, mut dev) {
+        CB_AudioSineCtx* ctx = reinterpret_cast<CB_AudioSineCtx*>(malloc(sizeof(CB_AudioSineCtx)));
+        if (ctx != nullptr) {
+            const int sr = sample_rate > 0 ? sample_rate : 48000;
+            const int frames = buffer_frames > 0 ? buffer_frames : 256;
+
+            ctx->phase = 0.0f;
+            ctx->freq = freq_hz;
+            ctx->sample_rate = static_cast<float>(sr);
+            ctx->callbacks = 0;
+            ctx->frames_rendered = 0;
+            ctx->dev = 0;
+
+            SDL_AudioSpec want;
+            SDL_AudioSpec have;
+            SDL_zero(want);
+            want.freq = sr;
+            want.format = AUDIO_F32SYS;
+            want.channels = 1;
+            want.samples = static_cast<Uint16>(frames);
+            want.callback = cb_sdl_sine_callback;
+            want.userdata = ctx;
+
+            ctx->dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+            if (ctx->dev != 0) {
+                SDL_PauseAudioDevice(ctx->dev, 0);
+            }
+            dev.ptr = reinterpret_cast<uintptr_t>(ctx);
+        }
+    }
+    return dev;
+}
+
+pub fn audio_sine_callbacks(brw dev: AudioSine) -> i32 {
+    var n = 0;
+    @raw(brw dev, mut n) {
+        CB_AudioSineCtx* ctx = reinterpret_cast<CB_AudioSineCtx*>(dev.ptr);
+        if (ctx != nullptr) { n = ctx->callbacks; }
+    }
+    return n;
+}
+
+pub fn audio_sine_frames(brw dev: AudioSine) -> i32 {
+    var n = 0;
+    @raw(brw dev, mut n) {
+        CB_AudioSineCtx* ctx = reinterpret_cast<CB_AudioSineCtx*>(dev.ptr);
+        if (ctx != nullptr) { n = ctx->frames_rendered; }
+    }
+    return n;
+}
+
+pub fn close_audio_sine(mut dev: AudioSine) {
+    @raw(mut dev) {
+        CB_AudioSineCtx* ctx = reinterpret_cast<CB_AudioSineCtx*>(dev.ptr);
+        if (ctx != nullptr) {
+            if (ctx->dev != 0) {
+                SDL_CloseAudioDevice(ctx->dev);
+                ctx->dev = 0;
+            }
+            free(ctx);
+            dev.ptr = 0;
+        }
+    }
+}

@@ -1,0 +1,161 @@
+// Cibal GUI Demo — Swift-style readable 640x400 SDL2 dashboard (zero @raw!)
+import core.{dsp, math, env};
+import vendor.sdl2;
+
+fn draw_card(mut ren: Renderer, rect: Rect, pct: i32, accent: Color) {
+    let card_bg = Color { r: 30, g: 36, b: 50 };
+    let border  = Color { r: 58, g: 70, b: 96 };
+    let title   = Color { r: 200, g: 210, b: 230 };
+    let sub     = Color { r: 110, g: 125, b: 152 };
+    let track   = Color { r: 20, g: 24, b: 34 };
+
+    ren.set_color(color: card_bg);
+    ren.fill_rect(rect: rect);
+
+    ren.set_color(color: border);
+    ren.draw_rect(rect: rect);
+
+    ren.set_color(color: accent);
+    ren.fill_rect(rect: Rect { x: rect.x, y: rect.y, w: rect.w, h: 4 });
+
+    ren.set_color(color: title);
+    ren.fill_rect(rect: Rect { x: rect.x + 14, y: rect.y + 18, w: 76, h: 8 });
+
+    ren.set_color(color: sub);
+    ren.fill_rect(rect: Rect { x: rect.x + 14, y: rect.y + 34, w: 112, h: 6 });
+
+    let track_w = rect.w - 28;
+    let bar_y = rect.y + rect.h - 24;
+    ren.set_color(color: track);
+    ren.fill_rect(rect: Rect { x: rect.x + 14, y: bar_y, w: track_w, h: 10 });
+
+    var bar_w = (track_w * pct) / 100;
+    if bar_w < 0 { bar_w = 0; }
+    if bar_w > track_w { bar_w = track_w; }
+    ren.set_color(color: accent);
+    ren.fill_rect(rect: Rect { x: rect.x + 14, y: bar_y, w: bar_w, h: 10 });
+}
+
+fn draw_frame(mut ren: Renderer, phase: f64, frame: i32) {
+    let bg      = Color { r: 18, g: 22, b: 32 };
+    let chrome  = Color { r: 24, g: 30, b: 44 };
+    let panel   = Color { r: 26, g: 32, b: 46 };
+    let border  = Color { r: 58, g: 70, b: 96 };
+    let blue    = Color { r: 64, g: 168, b: 255 };
+    let green   = Color { r: 56, g: 208, b: 130 };
+    let amber   = Color { r: 255, g: 164, b: 72 };
+    let text    = Color { r: 230, g: 238, b: 252 };
+
+    // Background & Header
+    ren.set_color(color: bg);
+    ren.clear();
+
+    ren.set_color(color: chrome);
+    ren.fill_rect(rect: Rect { x: 0, y: 0, w: 640, h: 48 });
+    ren.set_color(color: blue);
+    ren.fill_rect(rect: Rect { x: 0, y: 46, w: 640, h: 2 });
+    ren.fill_rect(rect: Rect { x: 20, y: 12, w: 24, h: 24 });
+    ren.set_color(color: text);
+    ren.fill_rect(rect: Rect { x: 54, y: 18, w: 120, h: 10 });
+    ren.set_color(color: green);
+    ren.fill_rect(rect: Rect { x: 566, y: 16, w: 54, h: 16 });
+
+    // 3 Dashboard Cards (named arguments!)
+    let p1 = 55 + ((sin_f64(phase) * 30.0) as i32);
+    let p2 = 50 + ((sin_f64(phase + 2.1) * 35.0) as i32);
+    let p3 = 65 + ((sin_f64(phase + 4.2) * 25.0) as i32);
+    draw_card(ren, rect: Rect { x: 20,  y: 68, w: 186, h: 92 }, pct: p1, accent: blue);
+    draw_card(ren, rect: Rect { x: 227, y: 68, w: 186, h: 92 }, pct: p2, accent: green);
+    draw_card(ren, rect: Rect { x: 434, y: 68, w: 186, h: 92 }, pct: p3, accent: amber);
+
+    // Spectrum Visualizer Panel
+    let spec_rect = Rect { x: 20, y: 180, w: 600, h: 176 };
+    ren.set_color(color: panel);
+    ren.fill_rect(rect: spec_rect);
+    ren.set_color(color: border);
+    ren.draw_rect(rect: spec_rect);
+
+    ren.set_color(color: Color { r: 48, g: 60, b: 84 });
+    ren.draw_line(x1: 32, y1: 268, x2: 608, y2: 268);
+
+    for i in 0..32 {
+        let t = phase * 1.8 + (i as f64) * 0.35;
+        let raw = sin_f64(t) * 0.8 + sin_f64(t * 2.3) * 0.35;
+        let shaped = clamp_sample(soft_clip(raw as f32));
+        var h = (shaped * 68.0) as i32;
+        if h < 0 { h = -h; }
+        if h < 6 { h = 6; }
+
+        let bar_color = Color { r: 64 + i * 5, g: 185 - i * 2, b: 255 - i * 4 };
+        ren.set_color(color: bar_color);
+        ren.fill_rect(rect: Rect { x: 34 + i * 18, y: 340 - h, w: 12, h });
+    }
+
+    // Footer Bar
+    ren.set_color(color: chrome);
+    ren.fill_rect(rect: Rect { x: 0, y: 368, w: 640, h: 32 });
+    let dot_x = 20 + ((frame * 6) % 588);
+    ren.set_color(color: blue);
+    ren.fill_rect(rect: Rect { x: dot_x, y: 380, w: 12, h: 8 });
+
+    ren.present();
+}
+
+fn main() -> i32 {
+    var is_headless = false;
+    let disp = env.get("DISPLAY") orelse String.from("");
+    let way = env.get("WAYLAND_DISPLAY") orelse String.from("");
+    if disp.is_empty() && way.is_empty() {
+        let _ = env.set("SDL_VIDEODRIVER", "dummy");
+        is_headless = true;
+    }
+
+    if !init_video() {
+        let _ = env.set("SDL_VIDEODRIVER", "dummy");
+        is_headless = true;
+        if !init_video() {
+            println("SDL_Init failed: {get_error()}");
+            return 1;
+        }
+    }
+
+    var win = create_window(title: "Cibal GUI Demo (SDL2)", w: 640, h: 400);
+    if !win.is_valid() {
+        println("create_window failed: {get_error()}");
+        quit();
+        return 2;
+    }
+
+    var ren = win.create_renderer();
+    if !ren.is_valid() {
+        println("create_renderer failed: {get_error()}");
+        win.close();
+        quit();
+        return 3;
+    }
+
+    let start_ticks = get_ticks();
+    var frame = 0;
+    var running = true;
+    while running {
+        if poll_should_quit() {
+            running = false;
+        } else {
+            draw_frame(ren, phase: (frame as f64) * 0.08, frame: frame);
+            frame += 1;
+            if is_headless && frame >= 10 {
+                running = false;
+            } else {
+                delay_ms(16);
+            }
+        }
+    }
+
+    let elapsed = get_ticks() - start_ticks;
+    ren.close();
+    win.close();
+    sdl2.quit();
+
+    println("gui_demo ok: headless={is_headless}, frames={frame}, elapsed_ms={elapsed}");
+    return 0;
+}

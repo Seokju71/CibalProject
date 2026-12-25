@@ -1,0 +1,150 @@
+// core.strutil — String inspection, transformation, and numeric parsing (mostly pure Cibal via s[i])
+@header("errno.h");
+@header("stdlib.h");
+
+fn ascii_is_space(b: u8) -> bool {
+    return b == 32 || b == 9 || b == 10 || b == 13 || b == 11 || b == 12;
+}
+
+fn ascii_to_lower(b: u8) -> u8 {
+    if b >= 65 && b <= 90 {
+        return b + 32;
+    }
+    return b;
+}
+
+fn ascii_to_upper(b: u8) -> u8 {
+    if b >= 97 && b <= 122 {
+        return b - 32;
+    }
+    return b;
+}
+
+pub fn starts_with(s: str, prefix: str) -> bool {
+    let sl = s.len() as i32;
+    let pl = prefix.len() as i32;
+    if pl > sl { return false; }
+    for i in 0..pl {
+        if s[i] != prefix[i] { return false; }
+    }
+    return true;
+}
+
+pub fn ends_with(s: str, suffix: str) -> bool {
+    let sl = s.len() as i32;
+    let xl = suffix.len() as i32;
+    if xl > sl { return false; }
+    let off = sl - xl;
+    for i in 0..xl {
+        if s[off + i] != suffix[i] { return false; }
+    }
+    return true;
+}
+
+pub fn find(s: str, needle: str) -> i64 {
+    let sl = s.len() as i32;
+    let nl = needle.len() as i32;
+    if nl == 0 { return 0; }
+    if nl > sl { return -1; }
+    let limit = sl - nl;
+    for i in 0..=limit {
+        var matched = true;
+        for j in 0..nl {
+            if s[i + j] != needle[j] {
+                matched = false;
+                break;
+            }
+        }
+        if matched { return i as i64; }
+    }
+    return -1;
+}
+
+pub fn contains(s: str, needle: str) -> bool {
+    return find(s, needle) >= 0;
+}
+
+pub fn eq_ignore_case(a: str, b: str) -> bool {
+    let al = a.len() as i32;
+    let bl = b.len() as i32;
+    if al != bl { return false; }
+    for i in 0..al {
+        if ascii_to_lower(a[i]) != ascii_to_lower(b[i]) { return false; }
+    }
+    return true;
+}
+
+pub fn trim(s: str) -> String {
+    let len = s.len() as i32;
+    var start = 0;
+    while start < len && ascii_is_space(s[start]) {
+        start += 1;
+    }
+    var end = len;
+    while end > start && ascii_is_space(s[end - 1]) {
+        end -= 1;
+    }
+    var out = String.from("");
+    for i in start..end {
+        out.push_char(s[i] as char);
+    }
+    return out;
+}
+
+pub fn to_upper(s: str) -> String {
+    let len = s.len() as i32;
+    var out = String.from("");
+    for i in 0..len {
+        out.push_char(ascii_to_upper(s[i]) as char);
+    }
+    return out;
+}
+
+pub fn to_lower(s: str) -> String {
+    let len = s.len() as i32;
+    var out = String.from("");
+    for i in 0..len {
+        out.push_char(ascii_to_lower(s[i]) as char);
+    }
+    return out;
+}
+
+pub fn parse_i64(s: str) -> i64? {
+    var val_out: i64 = 0;
+    var ok_flag = false;
+    @raw(val s, mut val_out, mut ok_flag) {
+        if (s != nullptr && s[0] != '\0') {
+            errno = 0;
+            char* endp = nullptr;
+            long long v = strtoll(s, &endp, 10);
+            if (errno == 0 && endp != s && *endp == '\0') {
+                val_out = v;
+                ok_flag = true;
+            }
+        }
+    }
+    if ok_flag {
+        return some val_out;
+    }
+    return nil;
+}
+
+pub fn parse_f64(s: str) -> f64? {
+    var val_out: f64 = 0.0;
+    var ok_flag = false;
+    @raw(val s, mut val_out, mut ok_flag) {
+        if (s != nullptr && s[0] != '\0') {
+            errno = 0;
+            char* endp = nullptr;
+            double v = strtod(s, &endp);
+            if (errno == 0 && endp != s && *endp == '\0') {
+                val_out = v;
+                ok_flag = true;
+            }
+        }
+    }
+    if ok_flag {
+        return some val_out;
+    }
+    return nil;
+}

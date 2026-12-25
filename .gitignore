@@ -1,0 +1,18 @@
+# Rust build output
+transpiler/target/
+
+# Prebuilt binaries
+bin/
+
+# Generated C++11 artifacts from `cibal build`
+*.h
+*.cpp
+*.o
+*.obj
+*.exe
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+*~

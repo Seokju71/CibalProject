@@ -1,0 +1,27 @@
+// v0.4-3 + v0.5: @link, @cfg, @raw(out x) recovery, generic where clause
+@link("m");
+
+@cfg(linux)
+fn platform_code() -> i32 {
+    return 7;
+}
+
+struct Box[T] where T: Copy {
+    value: T;
+}
+
+fn passthrough[T](x: T) -> T where T: Copy {
+    return x;
+}
+
+fn main() -> i32 {
+    var slot = 10;
+    let moved_slot = mov slot;
+    @raw(out slot) {
+        slot = 32;
+    }
+    if slot + moved_slot != 42 { return 1; }
+    if passthrough(9) != 9 { return 2; }
+    if platform_code() != 7 { return 3; }
+    return 0;
+}

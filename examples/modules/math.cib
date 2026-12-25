@@ -1,0 +1,10 @@
+// Module: math (pub items are exported; non-pub items are private)
+pub const BASE: i32 = 10;
+
+fn secret_bias() -> i32 {
+    return 2;
+}
+
+pub fn add_with_bias(a: i32, b: i32) -> i32 {
+    return a + b + secret_bias();
+}

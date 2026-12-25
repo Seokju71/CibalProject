@@ -1,0 +1,7 @@
+// FAIL E2009: Result 필드 초기화 생략 (검토 P0-5)
+struct W { r: Result<i32, i32>; }
+
+fn main() -> i32 {
+    let w = W { };
+    return 0;
+}

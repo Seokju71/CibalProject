@@ -1,0 +1,7 @@
+// FAIL E3001: 매개변수와 바인딩 섀도잉
+fn f(x: i32) -> i32 {
+    let x: i32 = 1;
+    return x;
+}
+
+fn main() -> i32 { return f(1); }

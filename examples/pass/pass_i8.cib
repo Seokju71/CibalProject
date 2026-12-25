@@ -1,0 +1,7 @@
+// PASS: i8 산술 + 생성 시 static_cast 래핑 (SPEC §2·§8, 검토 P1-7)
+fn main() -> i32 {
+    var a: i8 = 100;
+    var b: i8 = 20;
+    a = (a as i8) + (b as i8);
+    return a as i32;
+}

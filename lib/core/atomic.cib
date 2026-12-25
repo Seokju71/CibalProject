@@ -1,0 +1,112 @@
+// core.atomic — Lock-free C++11/POSIX/MSVC atomics without STL (zero heap alloc, @realtime)
+@raw {
+#include <stdint.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+}
+
+pub @copy struct AtomicI32 {
+    val: i32 = 0;
+}
+
+pub @copy struct AtomicU64 {
+    val: u64 = 0;
+}
+
+impl AtomicI32 {
+    @realtime fn load(self) -> i32 { return i32_load(self); }
+    @realtime fn store(mut self, v: i32) { i32_store(self, v); }
+    @realtime fn fetch_add(mut self, delta: i32) -> i32 { return i32_fetch_add(self, delta); }
+    @realtime fn compare_exchange(mut self, expected: i32, desired: i32) -> bool {
+        return i32_compare_exchange(self, expected, desired);
+    }
+}
+
+impl AtomicU64 {
+    @realtime fn load(self) -> u64 { return u64_load(self); }
+    @realtime fn store(mut self, v: u64) { u64_store(self, v); }
+    @realtime fn fetch_add(mut self, delta: u64) -> u64 { return u64_fetch_add(self, delta); }
+}
+
+@realtime pub fn i32_load(brw a: AtomicI32) -> i32 {
+    var out: i32 = 0;
+    @raw(brw a, mut out) {
+#ifdef _MSC_VER
+        out = static_cast<int32_t>(_InterlockedOr(reinterpret_cast<volatile long*>(const_cast<int32_t*>(&a.val)), 0));
+#else
+        out = __atomic_load_n(&a.val, __ATOMIC_ACQUIRE);
+#endif
+    }
+    return out;
+}
+
+@realtime pub fn i32_store(mut a: AtomicI32, v: i32) {
+    @raw(mut a, val v) {
+#ifdef _MSC_VER
+        _InterlockedExchange(reinterpret_cast<volatile long*>(&a.val), static_cast<long>(v));
+#else
+        __atomic_store_n(&a.val, v, __ATOMIC_RELEASE);
+#endif
+    }
+}
+
+@realtime pub fn i32_fetch_add(mut a: AtomicI32, delta: i32) -> i32 {
+    var prev: i32 = 0;
+    @raw(mut a, val delta, mut prev) {
+#ifdef _MSC_VER
+        prev = static_cast<int32_t>(_InterlockedExchangeAdd(reinterpret_cast<volatile long*>(&a.val), static_cast<long>(delta)));
+#else
+        prev = __atomic_fetch_add(&a.val, delta, __ATOMIC_ACQ_REL);
+#endif
+    }
+    return prev;
+}
+
+@realtime pub fn i32_compare_exchange(mut a: AtomicI32, expected: i32, desired: i32) -> bool {
+    var ok_flag: bool = false;
+    @raw(mut a, val expected, val desired, mut ok_flag) {
+#ifdef _MSC_VER
+        long old = _InterlockedCompareExchange(reinterpret_cast<volatile long*>(&a.val), static_cast<long>(desired), static_cast<long>(expected));
+        ok_flag = (static_cast<int32_t>(old) == expected);
+#else
+        int32_t exp = expected;
+        ok_flag = __atomic_compare_exchange_n(&a.val, &exp, desired, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+#endif
+    }
+    return ok_flag;
+}
+
+@realtime pub fn u64_load(brw a: AtomicU64) -> u64 {
+    var out: u64 = 0;
+    @raw(brw a, mut out) {
+#ifdef _MSC_VER
+        out = static_cast<uint64_t>(_InterlockedOr64(reinterpret_cast<volatile __int64*>(const_cast<uint64_t*>(&a.val)), 0));
+#else
+        out = __atomic_load_n(&a.val, __ATOMIC_ACQUIRE);
+#endif
+    }
+    return out;
+}
+
+@realtime pub fn u64_store(mut a: AtomicU64, v: u64) {
+    @raw(mut a, val v) {
+#ifdef _MSC_VER
+        _InterlockedExchange64(reinterpret_cast<volatile __int64*>(&a.val), static_cast<__int64>(v));
+#else
+        __atomic_store_n(&a.val, v, __ATOMIC_RELEASE);
+#endif
+    }
+}
+
+@realtime pub fn u64_fetch_add(mut a: AtomicU64, delta: u64) -> u64 {
+    var prev: u64 = 0;
+    @raw(mut a, val delta, mut prev) {
+#ifdef _MSC_VER
+        prev = static_cast<uint64_t>(_InterlockedExchangeAdd64(reinterpret_cast<volatile __int64*>(&a.val), static_cast<__int64>(delta)));
+#else
+        prev = __atomic_fetch_add(&a.val, delta, __ATOMIC_ACQ_REL);
+#endif
+    }
+    return prev;
+}

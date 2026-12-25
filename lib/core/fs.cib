@@ -1,0 +1,97 @@
+// core.fs — Cross-platform C stdio/POSIX/Win32 file system wrapper (C++11, no STL)
+@header("stdio.h");
+@header("stdlib.h");
+@header("string.h");
+@header("sys/stat.h");
+
+extern fn remove(path: str) -> i32;
+
+pub fn exists(path: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, mut ok_flag) {
+#ifdef _WIN32
+        struct _stat64 st;
+        ok_flag = (path != nullptr && _stat64(path, &st) == 0);
+#else
+        struct stat st;
+        ok_flag = (path != nullptr && stat(path, &st) == 0);
+#endif
+    }
+    return ok_flag;
+}
+
+pub fn file_size(path: str) -> i64 {
+    var sz: i64 = -1;
+    @raw(val path, mut sz) {
+#ifdef _WIN32
+        struct _stat64 st;
+        if (path != nullptr && _stat64(path, &st) == 0) {
+            sz = static_cast<long long>(st.st_size);
+        }
+#else
+        struct stat st;
+        if (path != nullptr && stat(path, &st) == 0) {
+            sz = static_cast<long long>(st.st_size);
+        }
+#endif
+    }
+    return sz;
+}
+
+pub fn write_all(path: str, content: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, val content, mut ok_flag) {
+        FILE* f = (path != nullptr) ? fopen(path, "wb") : nullptr;
+        if (f != nullptr) {
+            size_t len = content ? strlen(content) : 0;
+            size_t written = fwrite(content, 1, len, f);
+            int closed = fclose(f);
+            ok_flag = (written == len && closed == 0);
+        }
+    }
+    return ok_flag;
+}
+
+pub fn append_all(path: str, content: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, val content, mut ok_flag) {
+        FILE* f = (path != nullptr) ? fopen(path, "ab") : nullptr;
+        if (f != nullptr) {
+            size_t len = content ? strlen(content) : 0;
+            size_t written = fwrite(content, 1, len, f);
+            int closed = fclose(f);
+            ok_flag = (written == len && closed == 0);
+        }
+    }
+    return ok_flag;
+}
+
+pub fn read_all(path: str) -> String? {
+    var out = String.from("");
+    var ok_flag = false;
+    @raw(val path, mut out, mut ok_flag) {
+        FILE* f = (path != nullptr) ? fopen(path, "rb") : nullptr;
+        if (f != nullptr) {
+            if (fseek(f, 0, SEEK_END) == 0) {
+                long len = ftell(f);
+                if (len >= 0 && fseek(f, 0, SEEK_SET) == 0) {
+                    if (out.reserve_extra(static_cast<uintptr_t>(len))) {
+                        size_t n = fread(out.ptr, 1, static_cast<size_t>(len), f);
+                        out.ptr[n] = '\0';
+                        out.len_val = static_cast<uintptr_t>(n);
+                        ok_flag = (n == static_cast<size_t>(len));
+                    }
+                }
+            }
+            fclose(f);
+        }
+    }
+    if ok_flag {
+        return some (mov out);
+    }
+    return nil;
+}
+
+pub fn remove_file(path: str) -> bool {
+    return remove(path) == 0;
+}

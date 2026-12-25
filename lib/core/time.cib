@@ -1,0 +1,96 @@
+// core.time — Cross-platform time wrapper (Linux, legacy macOS < 10.12, Windows; C++11, no STL)
+@raw {
+#include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <AvailabilityMacros.h>
+#include <mach/mach_time.h>
+#include <sys/time.h>
+#endif
+}
+
+pub fn now_unix_sec() -> i64 {
+    var sec: i64 = 0;
+    @raw(mut sec) {
+        sec = static_cast<long long>(time(nullptr));
+    }
+    return sec;
+}
+
+pub fn now_unix_ms() -> i64 {
+    var ms: i64 = 0;
+    @raw(mut ms) {
+#ifdef _WIN32
+        FILETIME ft;
+        GetSystemTimeAsFileTime(&ft);
+        unsigned long long t = (static_cast<unsigned long long>(ft.dwHighDateTime) << 32) |
+                               static_cast<unsigned long long>(ft.dwLowDateTime);
+        // Convert 100-ns intervals since 1601-01-01 to ms since 1970-01-01
+        if (t >= 116444736000000000ULL) {
+            ms = static_cast<long long>((t - 116444736000000000ULL) / 10000ULL);
+        }
+#elif defined(__APPLE__) && defined(MAC_OS_X_VERSION_MIN_REQUIRED) && (MAC_OS_X_VERSION_MIN_REQUIRED < 101200)
+        struct timeval tv;
+        if (gettimeofday(&tv, nullptr) == 0) {
+            ms = static_cast<long long>(tv.tv_sec) * 1000LL + static_cast<long long>(tv.tv_usec / 1000);
+        }
+#else
+        struct timespec ts;
+        if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+            ms = static_cast<long long>(ts.tv_sec) * 1000LL + static_cast<long long>(ts.tv_nsec / 1000000L);
+        }
+#endif
+    }
+    return ms;
+}
+
+pub fn monotonic_ms() -> i64 {
+    var ms: i64 = 0;
+    @raw(mut ms) {
+#ifdef _WIN32
+        static LARGE_INTEGER freq;
+        static int init = 0;
+        if (!init) {
+            QueryPerformanceFrequency(&freq);
+            init = 1;
+        }
+        LARGE_INTEGER counter;
+        QueryPerformanceCounter(&counter);
+        if (freq.QuadPart > 0) {
+            ms = static_cast<long long>((counter.QuadPart * 1000LL) / freq.QuadPart);
+        }
+#elif defined(__APPLE__) && defined(MAC_OS_X_VERSION_MIN_REQUIRED) && (MAC_OS_X_VERSION_MIN_REQUIRED < 101200)
+        static mach_timebase_info_data_t tb;
+        static int init = 0;
+        if (!init) {
+            mach_timebase_info(&tb);
+            init = 1;
+        }
+        unsigned long long now = mach_absolute_time();
+        ms = static_cast<long long>((now * tb.numer) / tb.denom / 1000000ULL);
+#else
+        struct timespec ts;
+        if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+            ms = static_cast<long long>(ts.tv_sec) * 1000LL + static_cast<long long>(ts.tv_nsec / 1000000L);
+        }
+#endif
+    }
+    return ms;
+}
+
+pub fn sleep_ms(ms: i64) {
+    if ms <= 0 {
+        return;
+    }
+    @raw(val ms) {
+#ifdef _WIN32
+        Sleep(static_cast<DWORD>(ms));
+#else
+        struct timespec req;
+        req.tv_sec = static_cast<time_t>(ms / 1000LL);
+        req.tv_nsec = static_cast<long>((ms % 1000LL) * 1000000L);
+        nanosleep(&req, nullptr);
+#endif
+    }
+}

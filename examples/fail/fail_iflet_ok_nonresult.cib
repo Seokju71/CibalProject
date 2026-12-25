@@ -1,0 +1,8 @@
+// FAIL E2006: if let ok 대상이 Result가 아님
+fn main() -> i32 {
+    let x: i32 = 1;
+    if let ok v = x {
+        return v;
+    }
+    return 0;
+}

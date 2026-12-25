@@ -1,0 +1,47 @@
+// v0.4-1 + v0.5: orelse default fallback, orelse return/continue, defer LIFO, let _ discard
+fn maybe_num(flag: bool) -> i32? {
+    if flag { return some 42; }
+    return nil;
+}
+
+fn try_num(flag: bool) -> Result<i32, i32> {
+    if flag { return ok 10; }
+    return err 99;
+}
+
+fn unwrap_both(flag: bool) -> i32 {
+    let a = maybe_num(flag) orelse return -1;
+    let b = try_num(flag) orelse return -2;
+    return a + b;
+}
+
+fn sum_skipping_two() -> i32 {
+    var total = 0;
+    for i in 0..4 {
+        var o: i32? = some i;
+        if i == 2 { o = nil; }
+        let v = o orelse continue;
+        total = total + v;
+    }
+    return total;
+}
+
+fn record_lifo(mut log: i32) {
+    defer log = log * 10 + 1;
+    defer { log = log * 10 + 2; }
+}
+
+fn main() -> i32 {
+    let _ = maybe_num(true) orelse 0;
+    let a = maybe_num(false) orelse 5;
+    let b = try_num(false) orelse 3;
+    if a + b != 8 { return 1; }
+    if unwrap_both(true) != 52 { return 2; }
+    if unwrap_both(false) != -1 { return 3; }
+    if sum_skipping_two() != 4 { return 4; }
+
+    var trace = 0;
+    record_lifo(trace);
+    if trace != 21 { return 5; }
+    return 0;
+}

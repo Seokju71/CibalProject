@@ -1,0 +1,7 @@
+// FAIL E3005: mut 빌림 배타 위반
+fn main() -> i32 {
+    var x: i32 = 1;
+    mut r = x;
+    mut s = x;
+    return r;
+}

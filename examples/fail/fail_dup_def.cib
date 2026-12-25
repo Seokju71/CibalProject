@@ -1,0 +1,5 @@
+// FAIL E1005: 최상위 중복 정의
+fn f() -> i32 { return 1; }
+fn f() -> i32 { return 2; }
+
+fn main() -> i32 { return f(); }

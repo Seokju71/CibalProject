@@ -1,0 +1,4 @@
+// FAIL E1004: main 반환 타입 생략
+fn main() {
+    return 0;
+}

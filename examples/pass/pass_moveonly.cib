@@ -1,0 +1,10 @@
+// PASS: 이동 전용 struct 생성·이동 대입 (SPEC §6·§7, 검토 P0-3)
+struct S { v: i32 = 0; }
+
+fn main() -> i32 {
+    var a = S { v: 1 };
+    var b = S { v: 2 };
+    b = mov a;
+    let c = S { v: 3 };
+    return 0;
+}

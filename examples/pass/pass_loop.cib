@@ -1,0 +1,16 @@
+// PASS: while/for, break/continue (SPEC §5)
+fn main() -> i32 {
+    var n: i32 = 5;
+    var sum: i32 = 0;
+    var i: i32 = 0;
+    while i < n {
+        i = i + 1;
+        if i == 3 { continue; }
+        if i == 5 { break; }
+        sum = sum + i;
+    }
+    for j in 0..n {
+        sum = sum + j;
+    }
+    return sum;
+}

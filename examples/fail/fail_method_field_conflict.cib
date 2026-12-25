@@ -1,0 +1,8 @@
+// FAIL E4004: 메서드-필드 이름 충돌 (검토 P0-4)
+struct P { x: i32 = 0; }
+
+impl P {
+    fn x() -> i32 { return 0; }
+}
+
+fn main() -> i32 { return 0; }

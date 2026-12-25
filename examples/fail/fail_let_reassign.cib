@@ -1,0 +1,6 @@
+// FAIL E3002: let 재대입
+fn main() -> i32 {
+    let x: i32 = 1;
+    x = 2;
+    return x;
+}

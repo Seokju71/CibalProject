@@ -1,0 +1,5 @@
+// FAIL E2001: 암묵 변환 없음
+fn main() -> i32 {
+    let x: i32 = 1.5;
+    return x;
+}

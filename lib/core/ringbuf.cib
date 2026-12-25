@@ -1,0 +1,107 @@
+// core.ringbuf — Lock-free SPSC fixed-capacity f32 ring buffer (256 slots, no STL, @realtime)
+@raw {
+#include <stdint.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+}
+
+pub const RINGBUF_CAP: i32 = 256;
+
+pub @copy struct RingBufferF32 {
+    data: [256]f32;
+    head: u32 = 0;
+    tail: u32 = 0;
+}
+
+impl RingBufferF32 {
+    @realtime fn push(mut self, sample: f32) -> bool { return rb_push(self, sample); }
+    @realtime fn pop(mut self) -> f32? { return rb_pop(self); }
+    @realtime fn len(self) -> i32 { return rb_len(self); }
+    @realtime fn is_empty(self) -> bool { return rb_is_empty(self); }
+    @realtime fn is_full(self) -> bool { return rb_is_full(self); }
+    @realtime fn clear(mut self) { rb_clear(self); }
+}
+
+@realtime pub fn rb_push(mut rb: RingBufferF32, sample: f32) -> bool {
+    var ok_flag: bool = false;
+    @raw(mut rb, val sample, mut ok_flag) {
+        uint32_t head = rb.head;
+#ifdef _MSC_VER
+        uint32_t tail = static_cast<uint32_t>(_InterlockedOr(reinterpret_cast<volatile long*>(&rb.tail), 0));
+#else
+        uint32_t tail = __atomic_load_n(&rb.tail, __ATOMIC_ACQUIRE);
+#endif
+        if (head - tail < 256U) {
+            rb.data[head & 255U] = sample;
+#ifdef _MSC_VER
+            _InterlockedExchange(reinterpret_cast<volatile long*>(&rb.head), static_cast<long>(head + 1U));
+#else
+            __atomic_store_n(&rb.head, head + 1U, __ATOMIC_RELEASE);
+#endif
+            ok_flag = true;
+        }
+    }
+    return ok_flag;
+}
+
+@realtime pub fn rb_pop(mut rb: RingBufferF32) -> f32? {
+    var val_out: f32 = 0.0;
+    var found: bool = false;
+    @raw(mut rb, mut val_out, mut found) {
+        uint32_t tail = rb.tail;
+#ifdef _MSC_VER
+        uint32_t head = static_cast<uint32_t>(_InterlockedOr(reinterpret_cast<volatile long*>(&rb.head), 0));
+#else
+        uint32_t head = __atomic_load_n(&rb.head, __ATOMIC_ACQUIRE);
+#endif
+        if (head != tail) {
+            val_out = rb.data[tail & 255U];
+#ifdef _MSC_VER
+            _InterlockedExchange(reinterpret_cast<volatile long*>(&rb.tail), static_cast<long>(tail + 1U));
+#else
+            __atomic_store_n(&rb.tail, tail + 1U, __ATOMIC_RELEASE);
+#endif
+            found = true;
+        }
+    }
+    if found {
+        return some val_out;
+    }
+    return nil;
+}
+
+@realtime pub fn rb_len(brw rb: RingBufferF32) -> i32 {
+    var n: i32 = 0;
+    @raw(brw rb, mut n) {
+#ifdef _MSC_VER
+        uint32_t head = static_cast<uint32_t>(_InterlockedOr(reinterpret_cast<volatile long*>(const_cast<uint32_t*>(&rb.head)), 0));
+        uint32_t tail = static_cast<uint32_t>(_InterlockedOr(reinterpret_cast<volatile long*>(const_cast<uint32_t*>(&rb.tail)), 0));
+#else
+        uint32_t head = __atomic_load_n(&rb.head, __ATOMIC_ACQUIRE);
+        uint32_t tail = __atomic_load_n(&rb.tail, __ATOMIC_ACQUIRE);
+#endif
+        n = static_cast<int32_t>(head - tail);
+    }
+    return n;
+}
+
+@realtime pub fn rb_is_empty(brw rb: RingBufferF32) -> bool {
+    return rb_len(rb) == 0;
+}
+
+@realtime pub fn rb_is_full(brw rb: RingBufferF32) -> bool {
+    return rb_len(rb) >= 256;
+}
+
+@realtime pub fn rb_clear(mut rb: RingBufferF32) {
+    @raw(mut rb) {
+#ifdef _MSC_VER
+        _InterlockedExchange(reinterpret_cast<volatile long*>(&rb.head), 0);
+        _InterlockedExchange(reinterpret_cast<volatile long*>(&rb.tail), 0);
+#else
+        __atomic_store_n(&rb.head, 0U, __ATOMIC_RELEASE);
+        __atomic_store_n(&rb.tail, 0U, __ATOMIC_RELEASE);
+#endif
+    }
+}

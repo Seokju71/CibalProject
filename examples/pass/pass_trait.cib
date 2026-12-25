@@ -1,0 +1,34 @@
+// v1.2: minimal static trait (zero-overhead C++11 template dispatch)
+trait Score {
+    fn score(self) -> i32;
+}
+
+@copy struct Circle {
+    r: i32 = 1;
+}
+
+@copy struct Rect {
+    w: i32 = 1;
+    h: i32 = 1;
+}
+
+impl Score for Circle {
+    fn score(self) -> i32 { return self.r * self.r; }
+}
+
+impl Score for Rect {
+    fn score(self) -> i32 { return self.w * self.h; }
+}
+
+fn eval[T](item: T) -> i32 where T: Score {
+    return item.score();
+}
+
+fn main() -> i32 {
+    let c = Circle { r: 3 };
+    let r = Rect { w: 4, h: 5 };
+    let total = eval(c) + eval(r);
+    println("total={total}");
+    if total != 29 { return 1; }
+    return 0;
+}

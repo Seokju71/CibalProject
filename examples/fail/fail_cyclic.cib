@@ -1,0 +1,5 @@
+// FAIL E4001: 순환 상속
+struct A: B { v: i32 = 0; }
+struct B: A { v: i32 = 0; }
+
+fn main() -> i32 { return 0; }
