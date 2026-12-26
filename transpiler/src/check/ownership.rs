@@ -39,6 +39,7 @@ pub struct OwnershipChecker<'a> {
     fn_param_modes: HashMap<String, Vec<ParamKind>>,
     method_param_modes: HashMap<String, Vec<ParamKind>>,
     fn_span_ret_params: HashMap<String, Vec<usize>>,
+    method_span_ret_params: HashMap<String, Vec<usize>>,
 }
 
 #[allow(dead_code)]
@@ -53,7 +54,44 @@ impl<'a> OwnershipChecker<'a> {
             fn_param_modes: HashMap::new(),
             method_param_modes: HashMap::new(),
             fn_span_ret_params: HashMap::new(),
+            method_span_ret_params: HashMap::new(),
         }
+    }
+
+    pub fn set_imported_span_ret_params(
+        &mut self,
+        fns: HashMap<String, Vec<usize>>,
+        methods: HashMap<String, Vec<usize>>,
+    ) {
+        self.fn_span_ret_params.extend(fns);
+        self.method_span_ret_params.extend(methods);
+    }
+
+    pub fn span_ret_param_indices(f: &FnDecl) -> Vec<usize> {
+        let returns_span = f
+            .ret_ty
+            .as_ref()
+            .map(Self::type_contains_span)
+            .unwrap_or(false);
+        if !returns_span {
+            return Vec::new();
+        }
+        let mut idxs = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let is_span_param = p
+                .ty
+                .as_ref()
+                .map(Self::type_contains_span)
+                .unwrap_or(false);
+            if matches!(
+                p.kind,
+                ParamKind::Brw | ParamKind::Mut | ParamKind::SelfRef | ParamKind::SelfMut
+            ) || is_span_param
+            {
+                idxs.push(i);
+            }
+        }
+        idxs
     }
 
     fn type_contains_span(ty: &TypeRef) -> bool {
@@ -79,39 +117,19 @@ impl<'a> OwnershipChecker<'a> {
                 Item::Fn(f) => {
                     let modes: Vec<ParamKind> = f.params.iter().map(|p| p.kind).collect();
                     self.fn_param_modes.insert(f.name.clone(), modes);
-                    let returns_span = f
-                        .ret_ty
-                        .as_ref()
-                        .map(Self::type_contains_span)
-                        .unwrap_or(false);
-                    if returns_span {
-                        let mut idxs = Vec::new();
-                        for (i, p) in f.params.iter().enumerate() {
-                            let is_span_param = p
-                                .ty
-                                .as_ref()
-                                .map(Self::type_contains_span)
-                                .unwrap_or(false);
-                            if matches!(
-                                p.kind,
-                                ParamKind::Brw
-                                    | ParamKind::Mut
-                                    | ParamKind::SelfRef
-                                    | ParamKind::SelfMut
-                            ) || is_span_param
-                            {
-                                idxs.push(i);
-                            }
-                        }
-                        if !idxs.is_empty() {
-                            self.fn_span_ret_params.insert(f.name.clone(), idxs);
-                        }
+                    let idxs = Self::span_ret_param_indices(f);
+                    if !idxs.is_empty() {
+                        self.fn_span_ret_params.insert(f.name.clone(), idxs);
                     }
                 }
                 Item::Impl(imp) => {
                     for m in &imp.methods {
                         let modes: Vec<ParamKind> = m.params.iter().map(|p| p.kind).collect();
                         self.method_param_modes.insert(m.name.clone(), modes);
+                        let idxs = Self::span_ret_param_indices(m);
+                        if !idxs.is_empty() {
+                            self.method_span_ret_params.insert(m.name.clone(), idxs);
+                        }
                     }
                 }
                 Item::Cfg { item: inner, .. } => {
@@ -316,6 +334,59 @@ impl<'a> OwnershipChecker<'a> {
                                 return origins;
                             }
                             return vec![p];
+                        }
+                    }
+                    // Module-qualified function call: mod_alias.fn(args...)
+                    if let ExprKind::Ident(mod_name) = &base.kind {
+                        let qname = format!("{}.{}", mod_name, field);
+                        if let Some(idxs) = self.fn_span_ret_params.get(&qname) {
+                            let mut out = Vec::new();
+                            for &i in idxs {
+                                if let Some(arg) = args.get(i) {
+                                    let sub = self.resolve_span_origins(arg);
+                                    if !sub.is_empty() {
+                                        for s in sub {
+                                            if !out.contains(&s) {
+                                                out.push(s);
+                                            }
+                                        }
+                                    } else if let Some(p) = Self::extract_path(arg) {
+                                        if !out.contains(&p) {
+                                            out.push(p);
+                                        }
+                                    }
+                                }
+                            }
+                            if !out.is_empty() {
+                                return out;
+                            }
+                        }
+                    }
+                    // Method call: receiver.method(args...) where params[0] is self
+                    if let Some(idxs) = self.method_span_ret_params.get(field) {
+                        let mut out = Vec::new();
+                        for &i in idxs {
+                            let src_expr = if i == 0 { base.as_ref() } else {
+                                match args.get(i - 1) {
+                                    Some(a) => a,
+                                    None => continue,
+                                }
+                            };
+                            let sub = self.resolve_span_origins(src_expr);
+                            if !sub.is_empty() {
+                                for s in sub {
+                                    if !out.contains(&s) {
+                                        out.push(s);
+                                    }
+                                }
+                            } else if let Some(p) = Self::extract_path(src_expr) {
+                                if !out.contains(&p) {
+                                    out.push(p);
+                                }
+                            }
+                        }
+                        if !out.is_empty() {
+                            return out;
                         }
                     }
                     Vec::new()
@@ -578,6 +649,13 @@ impl<'a> OwnershipChecker<'a> {
                 value,
                 span,
             } => {
+                if self.in_destroy && matches!(&target.kind, ExprKind::Ident(n) if n == "self") {
+                    return Err(self.err(
+                        *span,
+                        "E3002",
+                        "cannot reassign 'self' inside destroy block",
+                    ));
+                }
                 self.check_expr(value)?;
                 for origin in self.resolve_span_origins(value) {
                     if matches!(target.kind, ExprKind::Field { .. }) {
@@ -944,6 +1022,13 @@ impl<'a> OwnershipChecker<'a> {
                     }
                 }
                 RawCapMode::Mov => {
+                    if self.in_destroy && (cap.name == "self" || cap.name.starts_with("self.")) {
+                        return Err(self.err(
+                            cap.span,
+                            "E3007",
+                            "cannot move 'self' or its field inside destroy block",
+                        ));
+                    }
                     if self.has_any_borrow(&cap.name) {
                         return Err(self.err(
                             cap.span,
@@ -1073,11 +1158,11 @@ impl<'a> OwnershipChecker<'a> {
                         "mov requires a mutable owned binding ('var')",
                     ));
                 };
-                if self.in_destroy && path.starts_with("self.") {
+                if self.in_destroy && (path == "self" || path.starts_with("self.")) {
                     return Err(self.err(
                         expr.span,
                         "E3007",
-                        "cannot move field of 'self' inside destroy block",
+                        "cannot move 'self' or its field inside destroy block",
                     ));
                 }
                 let st = self.lookup_state(&path);
@@ -1674,5 +1759,189 @@ fn main() -> i32 {
         ] {
             check_file(path).unwrap_or_else(|d| panic!("{} failed: {}", path, d));
         }
+    }
+
+    #[test]
+    fn rejects_destroy_move_and_self_reassign() {
+        let cases = [
+            (
+                "mov_field",
+                "E3007",
+                r#"
+struct Inner { x: i32 = 0; }
+struct Outer {
+    inner: Inner;
+    destroy {
+        let _ = mov self.inner;
+    }
+}
+fn main() -> i32 { return 0; }
+"#,
+            ),
+            (
+                "mov_self",
+                "E3007",
+                r#"
+struct S {
+    x: i32 = 0;
+    destroy {
+        let _ = mov self;
+    }
+}
+fn main() -> i32 { return 0; }
+"#,
+            ),
+            (
+                "mov_field_in_branch",
+                "E3007",
+                r#"
+struct Inner { x: i32 = 0; }
+struct Outer {
+    flag: bool = false;
+    inner: Inner;
+    destroy {
+        if self.flag {
+            let _ = mov self.inner;
+        }
+    }
+}
+fn main() -> i32 { return 0; }
+"#,
+            ),
+            (
+                "reassign_self",
+                "E3002",
+                r#"
+struct S {
+    x: i32 = 0;
+    destroy {
+        self = S { x: 1 };
+    }
+}
+fn main() -> i32 { return 0; }
+"#,
+            ),
+        ];
+        for (name, expected, src) in cases {
+            let t = Lexer::new(name, src).tokenize().unwrap();
+            let p = Parser::new(name, src, t).parse_program().unwrap();
+            let err = OwnershipChecker::new(name)
+                .check_program(&p)
+                .expect_err(&format!("expected {} for {}", expected, name));
+            assert_eq!(err.code, expected, "case {}: {}", name, err.message);
+        }
+
+        // @raw(mov self) is already rejected earlier at parse time (E1002)
+        let raw_self = r#"
+struct S {
+    x: i32 = 0;
+    destroy {
+        @raw(mov self) { }
+    }
+}
+fn main() -> i32 { return 0; }
+"#;
+        let t = Lexer::new("raw_mov_self", raw_self).tokenize().unwrap();
+        let err = Parser::new("raw_mov_self", raw_self, t)
+            .parse_program()
+            .expect_err("expected E1002 for @raw(mov self)");
+        assert_eq!(err.code, "E1002", "{}", err.message);
+    }
+
+    #[test]
+    fn rejects_impl_method_and_imported_span_invalidation_e3008() {
+        let impl_bad = r#"
+struct Buf {
+    data: Vec<i32>;
+}
+impl Buf {
+    fn view(self) -> Span<i32> {
+        return self.data.as_span();
+    }
+    fn pick_arg(self, brw other: Vec<i32>) -> Span<i32> {
+        return other.as_span();
+    }
+}
+fn main() -> i32 {
+    var b = Buf { data: Vec.new() };
+    let s = b.view();
+    b.data.push(1);
+    return s.len() as i32;
+}
+"#;
+        let t = Lexer::new("impl_bad.cib", impl_bad).tokenize().unwrap();
+        let p = Parser::new("impl_bad.cib", impl_bad, t).parse_program().unwrap();
+        let err = OwnershipChecker::new("impl_bad.cib")
+            .check_program(&p)
+            .expect_err("expected E3008 for impl method span invalidation");
+        assert_eq!(err.code, "E3008", "{}", err.message);
+
+        let impl_arg_bad = r#"
+struct Helper { tag: i32 = 0; }
+impl Helper {
+    fn pick_arg(self, brw other: Vec<i32>) -> Span<i32> {
+        return other.as_span();
+    }
+}
+fn main() -> i32 {
+    let h = Helper {};
+    var v: Vec<i32> = Vec.new();
+    let s = h.pick_arg(v);
+    v.push(1);
+    return s.len() as i32;
+}
+"#;
+        let t = Lexer::new("impl_arg_bad.cib", impl_arg_bad).tokenize().unwrap();
+        let p = Parser::new("impl_arg_bad.cib", impl_arg_bad, t).parse_program().unwrap();
+        let err = OwnershipChecker::new("impl_arg_bad.cib")
+            .check_program(&p)
+            .expect_err("expected E3008 for impl arg span invalidation");
+        assert_eq!(err.code, "E3008", "{}", err.message);
+
+        let impl_ok = r#"
+struct Buf {
+    data: Vec<i32>;
+}
+impl Buf {
+    fn view(self) -> Span<i32> {
+        return self.data.as_span();
+    }
+}
+fn main() -> i32 {
+    var b = Buf { data: Vec.new() };
+    b.data.push(1);
+    {
+        let s = b.view();
+        if s.len() != 1 { return 1; }
+    }
+    b.data.push(2);
+    return 0;
+}
+"#;
+        let t = Lexer::new("impl_ok.cib", impl_ok).tokenize().unwrap();
+        let p = Parser::new("impl_ok.cib", impl_ok, t).parse_program().unwrap();
+        OwnershipChecker::new("impl_ok.cib")
+            .check_program(&p)
+            .unwrap_or_else(|d| panic!("impl_ok failed: {}", d));
+
+        // Cross-module qualified function call with imported span metadata
+        let mod_bad = r#"
+fn main() -> i32 {
+    var v: Vec<i32> = Vec.new();
+    let s = helper.ext_view(v);
+    v.push(1);
+    return s.len() as i32;
+}
+"#;
+        let t = Lexer::new("mod_bad.cib", mod_bad).tokenize().unwrap();
+        let p = Parser::new("mod_bad.cib", mod_bad, t).parse_program().unwrap();
+        let mut oc = OwnershipChecker::new("mod_bad.cib");
+        let mut imp_fns = HashMap::new();
+        imp_fns.insert("helper.ext_view".to_string(), vec![0]);
+        oc.set_imported_span_ret_params(imp_fns, HashMap::new());
+        let err = oc
+            .check_program(&p)
+            .expect_err("expected E3008 for cross-module span invalidation");
+        assert_eq!(err.code, "E3008", "{}", err.message);
     }
 }

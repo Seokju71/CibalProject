@@ -332,6 +332,7 @@ fn main() {
 
     // Build lookup by canonical path
     let mut exports_by_path: HashMap<PathBuf, HashMap<String, Item>> = HashMap::new();
+    let mut expr_types_by_path: HashMap<PathBuf, HashMap<u32, ast::TypeRef>> = HashMap::new();
     for m in &modules {
         exports_by_path.insert(m.path.clone(), m.exports.clone());
     }
@@ -414,10 +415,79 @@ fn main() {
             eprintln!("{}", d.format_with_source(&m.src));
             process::exit(1);
         }
+        expr_types_by_path.insert(m.path.clone(), tc.take_expr_types());
         for w in tc.take_warnings() {
             eprintln!("{}", w.format_with_source(&m.src));
         }
-        if let Err(d) = check::ownership::OwnershipChecker::new(&m_path_str).check_program(&m.prog) {
+        let mut oc = check::ownership::OwnershipChecker::new(&m_path_str);
+        let mut imp_span_fns: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut imp_span_methods: HashMap<String, Vec<usize>> = HashMap::new();
+        for item in &m.prog.items {
+            if let Item::Import {
+                name, alias, items, ..
+            } = item
+            {
+                let dep_path = resolve_import_path(base_dir, name);
+                let dep_canon = fs::canonicalize(&dep_path).unwrap_or(dep_path);
+                if let Some(dep_exports) = exports_by_path.get(&dep_canon) {
+                    if !items.is_empty() {
+                        if items.len() == 1 && items[0] == "*" {
+                            let key = alias.clone().unwrap_or_else(|| mod_leaf(name));
+                            for (sym, exp) in dep_exports {
+                                if let Item::Fn(f) = exp {
+                                    let idxs = check::ownership::OwnershipChecker::span_ret_param_indices(&f);
+                                    if !idxs.is_empty() {
+                                        imp_span_fns.insert(format!("{}.{}", key, sym), idxs.clone());
+                                        imp_span_fns.insert(sym.clone(), idxs);
+                                    }
+                                }
+                                if let Item::Impl(imp) = exp {
+                                    for mth in &imp.methods {
+                                        let idxs = check::ownership::OwnershipChecker::span_ret_param_indices(mth);
+                                        if !idxs.is_empty() {
+                                            imp_span_methods.insert(mth.name.clone(), idxs);
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            for raw_sym in items {
+                                let (sym, local) = split_import_sym(raw_sym);
+                                if let Some(Item::Fn(f)) = dep_exports.get(sym) {
+                                    let idxs = check::ownership::OwnershipChecker::span_ret_param_indices(&f);
+                                    if !idxs.is_empty() {
+                                        imp_span_fns.insert(local.to_string(), idxs);
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        let key = alias.clone().unwrap_or_else(|| mod_leaf(name));
+                        for (sym, exp) in dep_exports {
+                            if let Item::Fn(f) = exp {
+                                let idxs = check::ownership::OwnershipChecker::span_ret_param_indices(&f);
+                                if !idxs.is_empty() {
+                                    imp_span_fns.insert(format!("{}.{}", key, sym), idxs.clone());
+                                    if alias.is_none() {
+                                        imp_span_fns.insert(sym.clone(), idxs);
+                                    }
+                                }
+                            }
+                            if let Item::Impl(imp) = exp {
+                                for mth in &imp.methods {
+                                    let idxs = check::ownership::OwnershipChecker::span_ret_param_indices(mth);
+                                    if !idxs.is_empty() {
+                                        imp_span_methods.insert(mth.name.clone(), idxs);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        oc.set_imported_span_ret_params(imp_span_fns, imp_span_methods);
+        if let Err(d) = oc.check_program(&m.prog) {
             eprintln!("{}", d.format_with_source(&m.src));
             process::exit(1);
         }
@@ -651,6 +721,9 @@ fn main() {
         cg.set_imported_param_names(imported_fn_pnames, imported_method_pnames);
         cg.set_imported_structs(imported_structs);
         cg.set_imported_method_rets(imported_method_rets);
+        if let Some(et) = expr_types_by_path.remove(&m.path) {
+            cg.set_expr_types(et);
+        }
         if idx != last_idx {
             cg.set_namespace(Some(format!("cb_mod_{}", mod_leaf(&m.rel_name))));
         }

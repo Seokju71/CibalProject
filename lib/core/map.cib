@@ -1,0 +1,431 @@
+// core.map — Pure Cibal open-addressing hash maps (zero @raw, zero STL)
+// State codes: 0 = empty, 1 = occupied, 2 = tombstone
+
+const INIT_CAP: i32 = 16;
+
+fn str_eq(a: str, b: str) -> bool {
+    let al = a.len() as i32;
+    let bl = b.len() as i32;
+    if al != bl { return false; }
+    for i in 0..al {
+        if a[i] != b[i] { return false; }
+    }
+    return true;
+}
+
+fn hash_str(s: str) -> u64 {
+    // FNV-1a 64-bit hash (constants kept <= i64::MAX for lexer literal range)
+    var h: u64 = 0x100000001B3;
+    let n = s.len() as i32;
+    for i in 0..n {
+        h ^= s[i] as u64;
+        h *= 0x100000001B3;
+    }
+    return h;
+}
+
+fn hash_i64(k: i64) -> u64 {
+    // SplitMix-style avalanche
+    var x = k as u64;
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111E;
+    x ^= x >> 31;
+    return x;
+}
+
+pub struct StrMapI64 {
+    keys: Vec<String>;
+    vals: Vec<i64>;
+    states: Vec<u8>;
+    count: i32 = 0;
+    used: i32 = 0;
+}
+
+fn str_map_alloc_buckets(cap: i32) -> StrMapI64 {
+    var keys: Vec<String> = Vec.new();
+    var vals: Vec<i64> = Vec.new();
+    var states: Vec<u8> = Vec.new();
+    for _ in 0..cap {
+        keys.push(String.from(""));
+        vals.push(0);
+        states.push(0);
+    }
+    return StrMapI64 {
+        keys: mov keys,
+        vals: mov vals,
+        states: mov states,
+        count: 0,
+        used: 0,
+    };
+}
+
+pub fn str_map_i64_new() -> StrMapI64 {
+    return str_map_alloc_buckets(INIT_CAP);
+}
+
+fn str_map_insert_raw(mut m: StrMapI64, key: str, val: i64) {
+    let cap = m.states.len() as i32;
+    let start = (hash_str(key) % (cap as u64)) as i32;
+    var first_tomb: i32 = -1;
+    for step in 0..cap {
+        let idx = (start + step) % cap;
+        let st = m.states[idx];
+        if st == 0 {
+            var target = idx;
+            if first_tomb >= 0 { target = first_tomb; }
+            m.keys[target] = String.from(key);
+            m.vals[target] = val;
+            if m.states[target] == 0 {
+                m.used += 1;
+            }
+            m.states[target] = 1;
+            m.count += 1;
+            return;
+        }
+        if st == 1 {
+            if str_eq(m.keys[idx].as_str(), key) {
+                m.vals[idx] = val;
+                return;
+            }
+        } else if first_tomb < 0 {
+            first_tomb = idx;
+        }
+    }
+}
+
+fn str_map_grow(mut m: StrMapI64) {
+    let old_cap = m.states.len() as i32;
+    let new_cap = old_cap * 2;
+    var next = str_map_alloc_buckets(new_cap);
+    for i in 0..old_cap {
+        if m.states[i] == 1 {
+            str_map_insert_raw(next, m.keys[i].as_str(), m.vals[i]);
+        }
+    }
+    m = mov next;
+}
+
+impl StrMapI64 {
+    fn len(self) -> i32 { return self.count; }
+    fn cap(self) -> i32 { return self.states.len() as i32; }
+    fn is_empty(self) -> bool { return self.count == 0; }
+
+    fn set(mut self, key: str, val: i64) {
+        let cap = self.states.len() as i32;
+        if (self.used + 1) * 10 >= cap * 7 {
+            str_map_grow(self);
+        }
+        str_map_insert_raw(self, key, val);
+    }
+
+    fn get(self, key: str) -> i64? {
+        let cap = self.states.len() as i32;
+        let start = (hash_str(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return nil; }
+            if st == 1 && str_eq(self.keys[idx].as_str(), key) {
+                return some self.vals[idx];
+            }
+        }
+        return nil;
+    }
+
+    fn contains(self, key: str) -> bool {
+        if let _ = self.get(key) {
+            return true;
+        }
+        return false;
+    }
+
+    fn remove(mut self, key: str) -> bool {
+        let cap = self.states.len() as i32;
+        let start = (hash_str(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return false; }
+            if st == 1 && str_eq(self.keys[idx].as_str(), key) {
+                self.states[idx] = 2;
+                self.count -= 1;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn clear(mut self) {
+        let cap = self.states.len() as i32;
+        for i in 0..cap {
+            self.states[i] = 0;
+        }
+        self.count = 0;
+        self.used = 0;
+    }
+}
+
+pub struct StrMapI32 {
+    keys: Vec<String>;
+    vals: Vec<i32>;
+    states: Vec<u8>;
+    count: i32 = 0;
+    used: i32 = 0;
+}
+
+fn str_map_i32_alloc_buckets(cap: i32) -> StrMapI32 {
+    var keys: Vec<String> = Vec.new();
+    var vals: Vec<i32> = Vec.new();
+    var states: Vec<u8> = Vec.new();
+    for _ in 0..cap {
+        keys.push(String.from(""));
+        vals.push(0);
+        states.push(0);
+    }
+    return StrMapI32 {
+        keys: mov keys,
+        vals: mov vals,
+        states: mov states,
+        count: 0,
+        used: 0,
+    };
+}
+
+pub fn str_map_i32_new() -> StrMapI32 {
+    return str_map_i32_alloc_buckets(INIT_CAP);
+}
+
+fn str_map_i32_insert_raw(mut m: StrMapI32, key: str, val: i32) {
+    let cap = m.states.len() as i32;
+    let start = (hash_str(key) % (cap as u64)) as i32;
+    var first_tomb: i32 = -1;
+    for step in 0..cap {
+        let idx = (start + step) % cap;
+        let st = m.states[idx];
+        if st == 0 {
+            var target = idx;
+            if first_tomb >= 0 { target = first_tomb; }
+            m.keys[target] = String.from(key);
+            m.vals[target] = val;
+            if m.states[target] == 0 {
+                m.used += 1;
+            }
+            m.states[target] = 1;
+            m.count += 1;
+            return;
+        }
+        if st == 1 {
+            if str_eq(m.keys[idx].as_str(), key) {
+                m.vals[idx] = val;
+                return;
+            }
+        } else if first_tomb < 0 {
+            first_tomb = idx;
+        }
+    }
+}
+
+fn str_map_i32_grow(mut m: StrMapI32) {
+    let old_cap = m.states.len() as i32;
+    var next = str_map_i32_alloc_buckets(old_cap * 2);
+    for i in 0..old_cap {
+        if m.states[i] == 1 {
+            str_map_i32_insert_raw(next, m.keys[i].as_str(), m.vals[i]);
+        }
+    }
+    m = mov next;
+}
+
+impl StrMapI32 {
+    fn len(self) -> i32 { return self.count; }
+    fn cap(self) -> i32 { return self.states.len() as i32; }
+    fn is_empty(self) -> bool { return self.count == 0; }
+
+    fn set(mut self, key: str, val: i32) {
+        let cap = self.states.len() as i32;
+        if (self.used + 1) * 10 >= cap * 7 {
+            str_map_i32_grow(self);
+        }
+        str_map_i32_insert_raw(self, key, val);
+    }
+
+    fn get(self, key: str) -> i32? {
+        let cap = self.states.len() as i32;
+        let start = (hash_str(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return nil; }
+            if st == 1 && str_eq(self.keys[idx].as_str(), key) {
+                return some self.vals[idx];
+            }
+        }
+        return nil;
+    }
+
+    fn contains(self, key: str) -> bool {
+        if let _ = self.get(key) {
+            return true;
+        }
+        return false;
+    }
+
+    fn remove(mut self, key: str) -> bool {
+        let cap = self.states.len() as i32;
+        let start = (hash_str(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return false; }
+            if st == 1 && str_eq(self.keys[idx].as_str(), key) {
+                self.states[idx] = 2;
+                self.count -= 1;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn clear(mut self) {
+        let cap = self.states.len() as i32;
+        for i in 0..cap {
+            self.states[i] = 0;
+        }
+        self.count = 0;
+        self.used = 0;
+    }
+}
+
+pub struct I64MapI64 {
+    keys: Vec<i64>;
+    vals: Vec<i64>;
+    states: Vec<u8>;
+    count: i32 = 0;
+    used: i32 = 0;
+}
+
+fn i64_map_alloc_buckets(cap: i32) -> I64MapI64 {
+    var keys: Vec<i64> = Vec.new();
+    var vals: Vec<i64> = Vec.new();
+    var states: Vec<u8> = Vec.new();
+    for _ in 0..cap {
+        keys.push(0);
+        vals.push(0);
+        states.push(0);
+    }
+    return I64MapI64 {
+        keys: mov keys,
+        vals: mov vals,
+        states: mov states,
+        count: 0,
+        used: 0,
+    };
+}
+
+pub fn i64_map_i64_new() -> I64MapI64 {
+    return i64_map_alloc_buckets(INIT_CAP);
+}
+
+fn i64_map_insert_raw(mut m: I64MapI64, key: i64, val: i64) {
+    let cap = m.states.len() as i32;
+    let start = (hash_i64(key) % (cap as u64)) as i32;
+    var first_tomb: i32 = -1;
+    for step in 0..cap {
+        let idx = (start + step) % cap;
+        let st = m.states[idx];
+        if st == 0 {
+            var target = idx;
+            if first_tomb >= 0 { target = first_tomb; }
+            m.keys[target] = key;
+            m.vals[target] = val;
+            if m.states[target] == 0 {
+                m.used += 1;
+            }
+            m.states[target] = 1;
+            m.count += 1;
+            return;
+        }
+        if st == 1 {
+            if m.keys[idx] == key {
+                m.vals[idx] = val;
+                return;
+            }
+        } else if first_tomb < 0 {
+            first_tomb = idx;
+        }
+    }
+}
+
+fn i64_map_grow(mut m: I64MapI64) {
+    let old_cap = m.states.len() as i32;
+    let new_cap = old_cap * 2;
+    var next = i64_map_alloc_buckets(new_cap);
+    for i in 0..old_cap {
+        if m.states[i] == 1 {
+            i64_map_insert_raw(next, m.keys[i], m.vals[i]);
+        }
+    }
+    m = mov next;
+}
+
+impl I64MapI64 {
+    fn len(self) -> i32 { return self.count; }
+    fn cap(self) -> i32 { return self.states.len() as i32; }
+    fn is_empty(self) -> bool { return self.count == 0; }
+
+    fn set(mut self, key: i64, val: i64) {
+        let cap = self.states.len() as i32;
+        if (self.used + 1) * 10 >= cap * 7 {
+            i64_map_grow(self);
+        }
+        i64_map_insert_raw(self, key, val);
+    }
+
+    fn get(self, key: i64) -> i64? {
+        let cap = self.states.len() as i32;
+        let start = (hash_i64(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return nil; }
+            if st == 1 && self.keys[idx] == key {
+                return some self.vals[idx];
+            }
+        }
+        return nil;
+    }
+
+    fn contains(self, key: i64) -> bool {
+        if let _ = self.get(key) {
+            return true;
+        }
+        return false;
+    }
+
+    fn remove(mut self, key: i64) -> bool {
+        let cap = self.states.len() as i32;
+        let start = (hash_i64(key) % (cap as u64)) as i32;
+        for step in 0..cap {
+            let idx = (start + step) % cap;
+            let st = self.states[idx];
+            if st == 0 { return false; }
+            if st == 1 && self.keys[idx] == key {
+                self.states[idx] = 2;
+                self.count -= 1;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn clear(mut self) {
+        let cap = self.states.len() as i32;
+        for i in 0..cap {
+            self.states[i] = 0;
+        }
+        self.count = 0;
+        self.used = 0;
+    }
+}

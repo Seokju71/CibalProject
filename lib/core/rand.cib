@@ -1,0 +1,71 @@
+// core.rand — Pure Cibal @realtime deterministic PRNG (xorshift64, zero @raw, zero heap alloc)
+
+const DEFAULT_SEED: u64 = 0x7F4A7C159E3779B9;
+
+pub @copy struct Rng {
+    state: u64 = 0x7F4A7C159E3779B9;
+}
+
+@realtime pub fn rng_new(seed: u64) -> Rng {
+    var s = seed;
+    if s == 0 {
+        s = DEFAULT_SEED;
+    }
+    return Rng { state: s };
+}
+
+@realtime pub fn rng_next_u64(mut r: Rng) -> u64 {
+    var x = r.state;
+    if x == 0 {
+        x = DEFAULT_SEED;
+    }
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    r.state = x;
+    return x;
+}
+
+@realtime pub fn rng_next_u32(mut r: Rng) -> u32 {
+    return (rng_next_u64(r) >> 32) as u32;
+}
+
+@realtime pub fn rng_next_f64(mut r: Rng) -> f64 {
+    // Upper 53 bits scaled to [0.0, 1.0)
+    let bits = rng_next_u64(r) >> 11;
+    return (bits as f64) / 9007199254740992.0;
+}
+
+@realtime pub fn rng_next_f32(mut r: Rng) -> f32 {
+    // Upper 24 bits scaled to [0.0, 1.0)
+    let bits = rng_next_u64(r) >> 40;
+    return (bits as f32) / 16777216.0;
+}
+
+@realtime pub fn rng_next_bool(mut r: Rng) -> bool {
+    return (rng_next_u64(r) & 1) != 0;
+}
+
+@realtime pub fn rng_range_i64(mut r: Rng, lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
+        return lo;
+    }
+    let span = (hi - lo) as u64;
+    return lo + ((rng_next_u64(r) % span) as i64);
+}
+
+impl Rng {
+    @realtime fn seed(mut self, s: u64) {
+        if s == 0 {
+            self.state = DEFAULT_SEED;
+        } else {
+            self.state = s;
+        }
+    }
+    @realtime fn next_u64(mut self) -> u64 { return rng_next_u64(self); }
+    @realtime fn next_u32(mut self) -> u32 { return rng_next_u32(self); }
+    @realtime fn next_f64(mut self) -> f64 { return rng_next_f64(self); }
+    @realtime fn next_f32(mut self) -> f32 { return rng_next_f32(self); }
+    @realtime fn next_bool(mut self) -> bool { return rng_next_bool(self); }
+    @realtime fn range_i64(mut self, lo: i64, hi: i64) -> i64 { return rng_range_i64(self, lo, hi); }
+}

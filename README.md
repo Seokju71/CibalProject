@@ -117,7 +117,7 @@ CibalProject/
 │       ├── check/             # types.rs, ownership.rs, optional.rs, realtime.rs
 │       └── codegen/           # mod.rs, header.rs, types.rs, stmt.rs, expr.rs
 ├── lib/
-│   ├── core/                  # fs, time, env, io, strutil, math, dsp, atomic, ringbuf, arena, thread
+│   ├── core/                  # fs, path, proc, time, env, io, strutil, math, rand, map, set, dsp, atomic, ringbuf, arena, thread
 │   ├── vendor/                # sdl2.cib (@link("SDL2"), extern type/fn 기반)
 │   └── user/                  # 사용자 공용 라이브러리
 ├── examples/
@@ -131,15 +131,17 @@ CibalProject/
     ├── SPEC.md                # 언어 명세 (v0.3 + v0.4~v2.3)
     ├── ROADMAP.md             # 구현 로드맵 및 현재 상태
     ├── TESTS.md               # 테스트 케이스 목록 및 검증 기록
-    └── CHEATSHEET.md          # 문법 치트시트 · 자주 하는 실수 TOP 10 · API 한눈표
+    ├── CHEATSHEET.md          # 문법 치트시트 · 자주 하는 실수 TOP 10 · API 한눈표
+    └── SELF_HOSTING.md        # 셀프호스팅 로드맵 · 부족한 부분 분석
 ```
 
 ---
 
 ## 표준 및 벤더 라이브러리
 
-- **`core.fs` / `core.time` / `core.env` / `core.io`**: 크로스 플랫폼 파일·시간·환경변수·표준 입출력 (`_WIN32` / 구형 macOS `<10.12` 분기 포함)
-- **`core.strutil` / `core.math` / `core.dsp`**: 문자열 유틸(바이트 인덱싱 순수 Cibal), `math.h` 래퍼(`@raw` 0개), `@realtime` DSP 함수(`@raw` 0개)
+- **`core.fs` / `core.path` / `core.proc` / `core.time` / `core.env` / `core.io`**: 크로스 플랫폼 파일(바이너리 I/O·디렉터리 포함)·경로(`@raw` 0개)·서브프로세스(`run_cmd`)·시간(`monotonic_ns`/`us`)·환경변수/CLI 인자(`args*`)·표준 입출력 (`_WIN32` / 구형 macOS `<10.12` 분기 포함)
+- **`core.strutil` / `core.math` / `core.rand` / `core.dsp`**: 문자열 유틸(`split`/`join`/`replace`/`slice` 등), `math.h` 래퍼(`@raw` 0개), `@realtime` `xorshift64` PRNG(`@raw` 0개), `@realtime` DSP 함수(`@raw` 0개)
+- **`core.map` / `core.set`**: 순수 Cibal 오픈 어드레싱 해시 맵(`StrMapI64`, `StrMapI32`, `I64MapI64`) · 셋(`StrSet`, `I64Set`) (`@raw` 0개, STL 0개)
 - **`core.atomic` / `core.ringbuf` / `core.arena`**: 무STL Lock-free `AtomicI32`/`AtomicU64`, 256슬롯 SPSC `RingBufferF32`, 순수 Cibal `ScratchArena`(`@raw` 0개)
 - **`core.thread`**: POSIX `pthread` / Win32 기반 `ThreadHandle`, `Mutex`, `CondVar`
 - **`vendor.sdl2`**: `@header` + `extern type` + `extern fn` 기반 SDL2 타이밍·오디오·2D GUI 바인딩 (`SDL_Window*`/`SDL_Renderer*` 타입 안전 핸들)
@@ -162,11 +164,12 @@ code --install-extension vscode-cibal/cibal-0.11.0.vsix --force
 - [doc/CHEATSHEET.md](doc/CHEATSHEET.md) — AI/개발자용 빠른 요약 · 실수 TOP 10 · 전체 API 표
 - [doc/ROADMAP.md](doc/ROADMAP.md) — 로드맵 및 진행 현황
 - [doc/TESTS.md](doc/TESTS.md) — 컴파일/런타임 테스트 목록
+- [doc/SELF_HOSTING.md](doc/SELF_HOSTING.md) — 셀프호스팅 로드맵 · 부족한 부분 분석
 
 ## 현재 상태 및 알려진 한계
 
-- Linux 환경에서 `cargo test` **54/54 통과**, `bin/cibal` 릴리스 빌드 및 `realtime_demo` / `audio_callback_demo` / `gui_demo` 실행 검증 완료
+- Linux 환경에서 `cargo test` **58/58 통과**, `bin/cibal` 릴리스 빌드 및 `lib/core/` 16모듈·`realtime_demo` / `audio_callback_demo` / `gui_demo` 검증 완료
 - Windows·macOS 실제 GitHub Actions 러너 실행: `.github/workflows/ci.yml` 구성 완료, 실환경 실행은 **미검증**
 - `cibal lsp`는 단일 파일 top-level 심볼 기준 (모듈 간 심볼 해석 미지원)
 - CLAP 오디오 플러그인 바인딩은 SDK 미설치로 미구현
-- `impl` 메서드의 `Span` 반환 체인 및 모듈 경계 `fn_span_ret_params` 전파는 단일 모듈 자유 함수 기준으로만 검사
+- `core.map`/`core.set`는 고정 타입 전용이며, 제네릭 `HashMap<K, V>`·`Box<T>`·`u64` 풀 범위 리터럴(`> i64::MAX`)은 추후 과제

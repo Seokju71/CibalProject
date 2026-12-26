@@ -74,6 +74,36 @@ pub fn eq_ignore_case(a: str, b: str) -> bool {
     return true;
 }
 
+pub fn is_empty(s: str) -> bool {
+    return (s.len() as i32) == 0;
+}
+
+pub fn trim_start(s: str) -> String {
+    let len = s.len() as i32;
+    var start = 0;
+    while start < len && ascii_is_space(s[start]) {
+        start += 1;
+    }
+    var out = String.from("");
+    for i in start..len {
+        out.push_char(s[i] as char);
+    }
+    return out;
+}
+
+pub fn trim_end(s: str) -> String {
+    let len = s.len() as i32;
+    var end = len;
+    while end > 0 && ascii_is_space(s[end - 1]) {
+        end -= 1;
+    }
+    var out = String.from("");
+    for i in 0..end {
+        out.push_char(s[i] as char);
+    }
+    return out;
+}
+
 pub fn trim(s: str) -> String {
     let len = s.len() as i32;
     var start = 0;
@@ -87,6 +117,125 @@ pub fn trim(s: str) -> String {
     var out = String.from("");
     for i in start..end {
         out.push_char(s[i] as char);
+    }
+    return out;
+}
+
+pub fn slice(s: str, start: i32, end: i32) -> String {
+    let len = s.len() as i32;
+    var a = start;
+    var b = end;
+    if a < 0 { a = 0; }
+    if b > len { b = len; }
+    var out = String.from("");
+    if a >= b { return out; }
+    for i in a..b {
+        out.push_char(s[i] as char);
+    }
+    return out;
+}
+
+pub fn find_last(s: str, needle: str) -> i64 {
+    let sl = s.len() as i32;
+    let nl = needle.len() as i32;
+    if nl == 0 { return sl as i64; }
+    if nl > sl { return -1; }
+    var i = sl - nl;
+    while i >= 0 {
+        var matched = true;
+        for j in 0..nl {
+            if s[i + j] != needle[j] {
+                matched = false;
+                break;
+            }
+        }
+        if matched { return i as i64; }
+        i -= 1;
+    }
+    return -1;
+}
+
+pub fn repeat(s: str, count: i32) -> String {
+    var out = String.from("");
+    if count <= 0 { return out; }
+    for _ in 0..count {
+        out.push_str(s);
+    }
+    return out;
+}
+
+pub fn replace(s: str, from: str, to: str) -> String {
+    let sl = s.len() as i32;
+    let fl = from.len() as i32;
+    var out = String.from("");
+    if fl == 0 {
+        out.push_str(s);
+        return out;
+    }
+    var i = 0;
+    while i < sl {
+        var matched = false;
+        if i + fl <= sl {
+            matched = true;
+            for j in 0..fl {
+                if s[i + j] != from[j] {
+                    matched = false;
+                    break;
+                }
+            }
+        }
+        if matched {
+            out.push_str(to);
+            i += fl;
+        } else {
+            out.push_char(s[i] as char);
+            i += 1;
+        }
+    }
+    return out;
+}
+
+pub fn split(s: str, sep: str) -> Vec<String> {
+    var parts: Vec<String> = Vec.new();
+    let sl = s.len() as i32;
+    let sepl = sep.len() as i32;
+    if sepl == 0 {
+        parts.push(String.from(s));
+        return parts;
+    }
+    var start = 0;
+    var i = 0;
+    while i < sl {
+        var matched = false;
+        if i + sepl <= sl {
+            matched = true;
+            for j in 0..sepl {
+                if s[i + j] != sep[j] {
+                    matched = false;
+                    break;
+                }
+            }
+        }
+        if matched {
+            parts.push(slice(s, start, i));
+            i += sepl;
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+    parts.push(slice(s, start, sl));
+    return parts;
+}
+
+pub fn join(brw parts: Vec<String>, sep: str) -> String {
+    var out = String.from("");
+    let n = parts.len() as i32;
+    for i in 0..n {
+        if i > 0 {
+            out.push_str(sep);
+        }
+        out.push_str(parts[i].as_str());
     }
     return out;
 }

@@ -413,6 +413,7 @@ pub enum UnOp {
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
+    pub id: u32,
     pub kind: ExprKind,
     pub span: Span,
 }

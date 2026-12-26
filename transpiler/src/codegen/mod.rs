@@ -58,6 +58,8 @@ pub struct Codegen {
     locals: Vec<HashMap<String, LocalInfo>>,
     current_struct: Option<String>,
     current_ret: Option<TypeRef>,
+    /// Authoritative expression types produced by TypeChecker (keyed by Expr::id).
+    expr_types: HashMap<u32, TypeRef>,
 }
 
 #[derive(Debug, Clone)]
@@ -106,7 +108,12 @@ impl Codegen {
             locals: Vec::new(),
             current_struct: None,
             current_ret: None,
+            expr_types: HashMap::new(),
         }
+    }
+
+    pub fn set_expr_types(&mut self, types: HashMap<u32, TypeRef>) {
+        self.expr_types = types;
     }
 
     pub fn set_namespace(&mut self, ns: Option<String>) {
@@ -1346,6 +1353,7 @@ impl Codegen {
                     if let Stmt::Expr(Expr {
                         kind: ExprKind::Call { callee, args, .. },
                         span,
+                        ..
                     }) = st
                     {
                         if matches!(&callee.kind, ExprKind::Ident(n) if n == "assert")
@@ -2157,5 +2165,220 @@ fn main() -> i32 {
         let t2 = Lexer::new("t2.cib", s2).tokenize().unwrap();
         let p2 = Parser::new("t2.cib", s2, t2).parse_program().unwrap();
         assert_eq!(TypeChecker::new("t2.cib").check_program(&p2).unwrap_err().code, "E2001");
+    }
+
+    #[test]
+    fn v23_combinatorial_edge_cases_and_let_moveonly_return_e3007() {
+        // Returning immutable 'let' binding of move-only type must be rejected early (E3007)
+        let bad = r#"
+fn f(flag: bool) -> String {
+    let out = match flag {
+        true => f"yes_{1}",
+        false => String.from("no"),
+    };
+    return out;
+}
+fn main() -> i32 { let _ = f(true); return 0; }
+"#;
+        let bt = Lexer::new("bad.cib", bad).tokenize().unwrap();
+        let bp = Parser::new("bad.cib", bad, bt).parse_program().unwrap();
+        assert_eq!(
+            TypeChecker::new("bad.cib").check_program(&bp).unwrap_err().code,
+            "E3007"
+        );
+
+        // Combinatorial edge cases: nested move-only structs + Vec<String> + self comparison
+        // + Optional/Result + reassignment + inheritance reverse destroy order + match + defer
+        let src = r#"
+struct Tag {
+    label: String;
+}
+struct Container {
+    tag: Tag;
+    items: Vec<String>;
+}
+impl Container {
+    fn has_item(self, target: str) -> bool {
+        let n = self.items.len() as i32;
+        for i in 0..n {
+            if self.items[i].as_str() == target { return true; }
+        }
+        return false;
+    }
+    fn label_matches(self, target: str) -> bool {
+        return self.tag.label.as_str() == target;
+    }
+}
+fn make_container(name: str, count: i32) -> Container? {
+    if count < 0 { return nil; }
+    var items: Vec<String> = Vec.new();
+    for i in 0..count { items.push(f"{name}_{i}"); }
+    var tag = Tag { label: String.from(name) };
+    return some Container { tag: mov tag, items: mov items };
+}
+fn try_make_container(name: str, count: i32) -> Result<Container, i32> {
+    if count <= 0 { return err -1; }
+    var items: Vec<String> = Vec.new();
+    for i in 0..count { items.push(f"{name}_{i}"); }
+    var tag = Tag { label: String.from(name) };
+    return ok Container { tag: mov tag, items: mov items };
+}
+struct ParentDtor {
+    log_ptr: rawptr;
+    p_name: String;
+    destroy {
+        let lp = self.log_ptr;
+        @raw(val lp) {
+            int* p = static_cast<int*>(lp);
+            if (p != nullptr) { *p = (*p) * 10 + 1; }
+        }
+    }
+}
+struct ChildDtor: ParentDtor {
+    c_name: String;
+    destroy {
+        let lp = self.log_ptr;
+        @raw(val lp) {
+            int* p = static_cast<int*>(lp);
+            if (p != nullptr) { *p = (*p) * 10 + 2; }
+        }
+    }
+}
+fn check_dtor_order() -> i32 {
+    var log = 0;
+    {
+        var ptr: rawptr = nil;
+        @raw(mut log, mut ptr) { ptr = &log; }
+        let _c = ChildDtor {
+            log_ptr: ptr,
+            p_name: String.from("parent"),
+            c_name: String.from("child"),
+        };
+    }
+    return log;
+}
+fn match_move_only(flag: bool) -> String {
+    var out = match flag {
+        true => f"yes_{1}",
+        false => String.from("no"),
+    };
+    return out;
+}
+fn defer_early_return(mut log: i32) -> i32 {
+    defer log = log * 10 + 1;
+    defer log = log * 10 + 2;
+    if log == 0 { return 7; }
+    return 0;
+}
+fn main() -> i32 {
+    if let c = make_container("item", 3) {
+        if !c.label_matches("item") { return 1; }
+        if !c.has_item("item_2") { return 2; }
+        if c.has_item("item_9") { return 3; }
+    }
+    if let ok c2 = try_make_container("ok", 2) {
+        if !c2.has_item("ok_1") { return 4; }
+    }
+    var dst = Container { tag: Tag { label: String.from("a") }, items: Vec.new() };
+    var src = Container { tag: Tag { label: String.from("b") }, items: Vec.new() };
+    src.items.push(String.from("hello"));
+    dst = mov src;
+    if !dst.label_matches("b") || !dst.has_item("hello") { return 5; }
+    if check_dtor_order() != 21 { return 6; }
+    let m1 = match_move_only(true);
+    let m2 = match_move_only(false);
+    if m1.as_str() != "yes_1" || m2.as_str() != "no" { return 7; }
+    var dlog = 0;
+    if defer_early_return(dlog) != 7 || dlog != 21 { return 8; }
+    return 0;
+}
+"#;
+        let t = Lexer::new("edge.cib", src).tokenize().unwrap();
+        let p = Parser::new("edge.cib", src, t).parse_program().unwrap();
+        TypeChecker::new("edge.cib").check_program(&p).unwrap();
+        OwnershipChecker::new("edge.cib").check_program(&p).unwrap();
+        OptionalChecker::new("edge.cib").check_program(&p).unwrap();
+        let gen = Codegen::new("edge").generate(&p);
+        let dir = std::env::temp_dir().join("cibal_v23_edge_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let h_path = dir.join("edge.h");
+        let cpp_path = dir.join("edge.cpp");
+        let bin_path = dir.join("edge_bin");
+        std::fs::write(&h_path, gen.header).unwrap();
+        std::fs::write(&cpp_path, gen.source).unwrap();
+        let status = std::process::Command::new("clang++")
+            .args([
+                "-std=c++11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                cpp_path.to_str().unwrap(),
+                "-o",
+                bin_path.to_str().unwrap(),
+            ])
+            .status()
+            .expect("clang++ failed to spawn");
+        assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
+        let run = std::process::Command::new(&bin_path)
+            .status()
+            .expect("edge_bin failed to run");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(run.success(), "edge_bin exited with {:?}", run.code());
+    }
+
+    #[test]
+    fn v23_impl_calls_same_name_free_fn() {
+        let src = r#"
+@copy struct Counter { val: i32 = 0; }
+fn next(mut c: Counter) -> i32 {
+    c.val += 1;
+    return c.val;
+}
+fn reset(mut c: Counter) {
+    c.val = 0;
+}
+impl Counter {
+    fn next(mut self) -> i32 { return next(self); }
+    fn reset(mut self) { reset(self); }
+}
+fn main() -> i32 {
+    var c = Counter { val: 10 };
+    if c.next() != 11 { return 1; }
+    if c.next() != 12 { return 2; }
+    c.reset();
+    if c.val != 0 { return 3; }
+    return 0;
+}
+"#;
+        let t = Lexer::new("shadow.cib", src).tokenize().unwrap();
+        let p = Parser::new("shadow.cib", src, t).parse_program().unwrap();
+        TypeChecker::new("shadow.cib").check_program(&p).unwrap();
+        OwnershipChecker::new("shadow.cib").check_program(&p).unwrap();
+        let gen = Codegen::new("shadow").generate(&p);
+        let dir = std::env::temp_dir().join("cibal_v23_shadow_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let h_path = dir.join("shadow.h");
+        let cpp_path = dir.join("shadow.cpp");
+        let bin_path = dir.join("shadow_bin");
+        std::fs::write(&h_path, gen.header).unwrap();
+        std::fs::write(&cpp_path, gen.source).unwrap();
+        let status = std::process::Command::new("clang++")
+            .args([
+                "-std=c++11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                cpp_path.to_str().unwrap(),
+                "-o",
+                bin_path.to_str().unwrap(),
+            ])
+            .status()
+            .expect("clang++ failed to spawn");
+        assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
+        let run = std::process::Command::new(&bin_path)
+            .status()
+            .expect("shadow_bin failed to run");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(run.success(), "shadow_bin exited with {:?}", run.code());
     }
 }

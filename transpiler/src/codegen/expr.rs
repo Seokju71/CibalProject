@@ -678,6 +678,14 @@ impl Codegen {
                         ext_kinds = self.extern_fn_param_kinds.get(name).cloned();
                     } else if let Some(target) = self.fn_aliases.get(name) {
                         c = target.clone();
+                    } else if self.current_struct.is_some()
+                        && self.lookup_local(name).is_none()
+                        && (self.fn_params.contains_key(name) || self.fn_rets.contains_key(name))
+                    {
+                        c = match &self.wrap_namespace {
+                            Some(ns) => format!("::{}::{}", ns, c),
+                            None => format!("::{}", c),
+                        };
                     }
                 }
                 let p_types = if let ExprKind::Ident(name) = &callee.kind {

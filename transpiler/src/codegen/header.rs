@@ -98,7 +98,8 @@ impl Codegen {
                 .iter()
                 .map(|f| {
                     let nm = Self::escape_ident(&f.name);
-                    format!("{}({})", nm, nm)
+                    let fty = self.emit_type(&f.ty);
+                    format!("{}(static_cast<{}&&>({}))", nm, fty, nm)
                 })
                 .collect();
             if init_list.is_empty() {
@@ -212,13 +213,18 @@ impl Codegen {
         if let Some(parent) = &s.super_name {
             let pargs: Vec<String> = parent_fields
                 .iter()
-                .map(|f| Self::escape_ident(&f.name))
+                .map(|f| {
+                    let nm = Self::escape_ident(&f.name);
+                    let fty = self.emit_type(&f.ty);
+                    format!("static_cast<{}&&>({})", fty, nm)
+                })
                 .collect();
             inits.push(format!("{}({})", Self::escape_ident(parent), pargs.join(", ")));
         }
         for f in &own_fields {
             let nm = Self::escape_ident(&f.name);
-            inits.push(format!("{}({})", nm, nm));
+            let fty = self.emit_type(&f.ty);
+            inits.push(format!("{}(static_cast<{}&&>({}))", nm, fty, nm));
         }
         if inits.is_empty() {
             out.push_str(&format!(

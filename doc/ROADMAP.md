@@ -7,7 +7,7 @@
 * **Version:** `0.1`
 * **기준 명세:** `doc/SPEC.md` (v0.3 + v0.4~v2.2 확장 반영)
 * **구현 언어:** Rust (edition 2021, 외부 크레이트 없음)
-* **현재 위치:** 단계 0~7 + v0.4~v2.2 전체 완료 (`cargo test` 54/54 통과, `bin/cibal` 릴리스 빌드 완료, `cibal-0.10.0.vsix` 패키징 완료)
+* **현재 위치:** 단계 0~7 + v0.4~v2.4 전체 완료 (`cargo test` 58/58 통과, `bin/cibal` 릴리스 빌드 완료, `cibal-0.11.0.vsix` 패키징 완료)
 
 ---
 
@@ -115,7 +115,12 @@
   - **보일러플레이트 감축 5종**: 필드명 단축(`Rect { x, y, w, h }`), 기본값 빈 리터럴(`RingBufferF32 {}`), 그룹 임포트(`import core.{atomic, ringbuf, arena, dsp};`), 크로스 모듈 `impl` 메서드 반환 타입 추론(`method_rets`), 코어 모듈 `impl` 메서드화 + 크로스 모듈 `@realtime` 메서드 전파(`set_imported_realtime_methods`)
   - **루트 `README.md` 작성**
 - **진행(v2.3.1 `vendor.sdl2` 정리)**: `version_major()`의 `@raw` 제거(`extern struct SDL_version` + `SDL_GetVersion`), 매직 넘버 상수화, 자유 함수 래퍼 메서드 위임 정리, 섹션 주석 정비 (남은 `@raw`: `poll_should_quit`의 `SDL_Event` union, `open_audio_sine` 등 오디오 콜백 컨텍스트)
-- **다음 단계 (우선순위 순 — v2.4+ 백로그)**:
+- **완료(v2.4 코어 확충 · 소유권 강화 · 코드젠 정확성)**:
+  - **`lib/core/` 16모듈 확충**: `strutil` 확장(`split`/`join`/`replace`/`slice`/`find_last`/`repeat`/`trim_start`/`trim_end`/`is_empty`), `fs` 확장(`read_bytes`/`write_bytes`/`is_dir`/`is_file`/`mkdir`/`rename_file`), `path`(신규, `@raw` 0개, `base_name` 충돌 회피), `math` 확장(`i32`/`f32`/`asin`/`acos`/`atan`/`atan2`/`log2`/`log10`/`lerp`/`deg_to_rad`/`rad_to_deg`), `time` 확장(`monotonic_us`/`monotonic_ns`), `rand`(신규 `@realtime` `xorshift64`, `@raw` 0개), `map`(`StrMapI64`/`StrMapI32`/`I64MapI64`, `@raw` 0개), `set`(`StrSet`/`I64Set`, `@raw` 0개), `env` CLI 인자(`args`/`args_count`/`arg`), `proc`(신규 `run_cmd`)
+  - **소유권·`Span`·`destroy` 강화**: `destroy` 내 `mov self`/`mov self.<field>`(`E3007`)·`self = ...`(`E3002`) 차단, `impl` 메서드 `Span<T>` 반환 출처 체인(`method_span_ret_params`), 모듈 경계 `OwnershipChecker::set_imported_span_ret_params` 전파
+  - **코드젠 정확성 & `Expr.id` 기반 타입 전달**: 이동 전용 필드 `struct` 생성자 `static_cast<T&&>(nm)`, `impl` 내부 `self` 타입 추론 수정, `impl` 내 동명 자유 함수 호출 `::(cb_mod_<ns>::)fn` 한정, `let` 이동 전용 `return` 조기 차단(`E3007`), `Expr.id: u32` 도입 + `split_interp` ID 카운터 공유 + `TypeChecker` `expr_types` → `Codegen` 전달
+  - **문서**: `doc/SELF_HOSTING.md`(셀프호스팅 로드맵 & 갭 분석) 추가, `lib/core/README.md`·`CHEATSHEET.md`·`TESTS.md`·`README.md`·`ci.yml` 동기화
+- **다음 단계 (우선순위 순 — v2.5+ 백로그)**:
 
   | 순위 | 중요도 | 항목 | 목적 · 비고 |
   |---|---|---|---|
@@ -123,8 +128,8 @@
   | **P2** | 높음 | **C FFI 경계 최소 확장 (`@raw` 축소)** | 일반 `union` 문법은 도입하지 않고, `extern struct` 빈 `{}` → `::Type{}` 지원(`SDL_Event` 대응) 및 최소한의 C 콜백 함수 포인터 검토 |
   | **P3** | 높음 | **다중 오류 진단 (특히 `cibal check`/`cibal lsp`)** | 첫 오류 중단 외에 편집기/검사 시 복수 진단을 한 번에 보고할 수 있도록 확장 |
   | **P4** | 중간 | **`cibal lsp` 모듈 간 심볼 해석** | `import`된 모듈의 정의 이동·호버·자동완성 지원 |
-  | **P5** | 중간 | **`Span<T>` 분석 경계 확장** | `impl` 메서드 `Span` 반환 체인 및 모듈 경계 `fn_span_ret_params` 전파 |
-  | **P6** | 중간 | **표준 라이브러리 확충** | `HashMap`/`Set`, 문자열 `split`/`replace`/슬라이스, 바이너리 파일 I/O 등 |
+  | **P5** | 중간 | **`Span<T>` 분석 경계 확장** | **완료(v2.4)**: `impl` 메서드 `Span` 반환 체인 및 모듈 경계 `set_imported_span_ret_params` 전파 |
+  | **P6** | 중간 | **표준 라이브러리 확충** | **1차 완료(v2.4)**: `core.{strutil,fs,path,math,time,rand,map,set,env,proc}` 확충 완료 (`StrMapI32`, `args*`, `run_cmd` 포함) — 제네릭 `HashMap<K, V>`는 후순위 |
   | **P7** | 중간 | **소유권 결합 동시성 추상화** | `core.thread`·`core.atomic`의 로우 레벨 `ptr: usize` 위에 안전한 `Mutex<T>` 등 검토 |
   | **P8** | 낮음 | **문서 · 주석 · 엣지 회귀 테스트 마감** | `TESTS.md`/`ROADMAP.md` 수치 정합성, `lib/core/` `@raw` 주석 동기화, `destroy`·중첩 람다·`orelse` 이동 전용 조합 테스트 보강 |
   | **P9** | 선택 | **CLAP 바인딩** | 타겟 환경에 CLAP SDK 설치 후 진행 |

@@ -174,6 +174,7 @@ pub struct TypeChecker<'a> {
     current_ret: Ty,
     loop_depth: usize,
     warnings: Vec<Diagnostic>,
+    expr_types: HashMap<u32, TypeRef>,
 }
 
 #[allow(dead_code)]
@@ -200,6 +201,91 @@ impl<'a> TypeChecker<'a> {
             current_ret: Ty::Void,
             loop_depth: 0,
             warnings: Vec::new(),
+            expr_types: HashMap::new(),
+        }
+    }
+
+    pub fn take_expr_types(&mut self) -> HashMap<u32, TypeRef> {
+        std::mem::take(&mut self.expr_types)
+    }
+
+    fn ty_to_type_ref(ty: &Ty, span: Span) -> Option<TypeRef> {
+        let named = |name: &str| TypeRef {
+            kind: TypeKind::Named {
+                name: name.to_string(),
+                args: vec![],
+            },
+            optional: false,
+            span,
+        };
+        match ty {
+            Ty::I8 => Some(named("i8")),
+            Ty::I16 => Some(named("i16")),
+            Ty::I32 => Some(named("i32")),
+            Ty::I64 => Some(named("i64")),
+            Ty::Isize => Some(named("isize")),
+            Ty::U8 => Some(named("u8")),
+            Ty::U16 => Some(named("u16")),
+            Ty::U32 => Some(named("u32")),
+            Ty::U64 => Some(named("u64")),
+            Ty::Usize => Some(named("usize")),
+            Ty::F32 => Some(named("f32")),
+            Ty::F64 => Some(named("f64")),
+            Ty::Bool => Some(named("bool")),
+            Ty::Char => Some(named("char")),
+            Ty::Str => Some(named("str")),
+            Ty::RawPtr => Some(named("rawptr")),
+            Ty::Named(n) | Ty::TypeParam(n) => Some(named(n)),
+            Ty::Generic(name, args) => {
+                let mut targs = Vec::with_capacity(args.len());
+                for a in args {
+                    targs.push(Self::ty_to_type_ref(a, span)?);
+                }
+                Some(TypeRef {
+                    kind: TypeKind::Named {
+                        name: name.clone(),
+                        args: targs,
+                    },
+                    optional: false,
+                    span,
+                })
+            }
+            Ty::Array(elem, len) => Some(TypeRef {
+                kind: TypeKind::Array {
+                    elem: Box::new(Self::ty_to_type_ref(elem, span)?),
+                    len: *len,
+                },
+                optional: false,
+                span,
+            }),
+            Ty::Tuple(elems) => {
+                let mut telems = Vec::with_capacity(elems.len());
+                for e in elems {
+                    telems.push(Self::ty_to_type_ref(e, span)?);
+                }
+                Some(TypeRef {
+                    kind: TypeKind::Tuple(telems),
+                    optional: false,
+                    span,
+                })
+            }
+            Ty::Optional(inner) => {
+                let mut tr = Self::ty_to_type_ref(inner, span)?;
+                tr.optional = true;
+                Some(tr)
+            }
+            Ty::Result(ok_t, err_t) => Some(TypeRef {
+                kind: TypeKind::Named {
+                    name: "Result".into(),
+                    args: vec![
+                        Self::ty_to_type_ref(ok_t, span)?,
+                        Self::ty_to_type_ref(err_t, span)?,
+                    ],
+                },
+                optional: false,
+                span,
+            }),
+            Ty::Void | Ty::Nil | Ty::IntLit(_) | Ty::FloatLit(_) | Ty::ExternPtr(_) | Ty::Fn(_, _) => None,
         }
     }
 
@@ -1404,6 +1490,23 @@ impl<'a> TypeChecker<'a> {
                 if let Some(expr) = value {
                     let found = self.check_expr(expr, Some(&expected))?;
                     self.expect_assignable(&expected, &found, expr.span)?;
+                    if self.is_move_only_ty(&found) {
+                        if let ExprKind::Ident(name) = &expr.kind {
+                            if let Some(b) = self.lookup(name) {
+                                if !b.mutable {
+                                    return Err(self.err(
+                                        expr.span,
+                                        "E3007",
+                                        format!(
+                                            "cannot return immutable 'let' binding '{}' of move-only type '{}'; declare it with 'var'",
+                                            name,
+                                            found.display()
+                                        ),
+                                    ));
+                                }
+                            }
+                        }
+                    }
                     self.maybe_warn_large_copy(&expected, expr);
                 } else if expected != Ty::Void {
                     return Err(self.err(
@@ -1764,6 +1867,16 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn check_expr(&mut self, expr: &Expr, expected: Option<&Ty>) -> Result<Ty, Diagnostic> {
+        let ty = self.check_expr_inner(expr, expected)?;
+        if expr.id != 0 {
+            if let Some(tr) = Self::ty_to_type_ref(&ty, expr.span) {
+                self.expr_types.insert(expr.id, tr);
+            }
+        }
+        Ok(ty)
+    }
+
+    fn check_expr_inner(&mut self, expr: &Expr, expected: Option<&Ty>) -> Result<Ty, Diagnostic> {
         match &expr.kind {
             ExprKind::Int(v) => {
                 if let Some(exp) = expected {

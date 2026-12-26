@@ -79,6 +79,46 @@ pub fn monotonic_ms() -> i64 {
     return ms;
 }
 
+pub fn monotonic_ns() -> i64 {
+    var ns: i64 = 0;
+    @raw(mut ns) {
+#ifdef _WIN32
+        static LARGE_INTEGER freq;
+        static int init = 0;
+        if (!init) {
+            QueryPerformanceFrequency(&freq);
+            init = 1;
+        }
+        LARGE_INTEGER counter;
+        QueryPerformanceCounter(&counter);
+        if (freq.QuadPart > 0) {
+            long long sec = counter.QuadPart / freq.QuadPart;
+            long long rem = counter.QuadPart % freq.QuadPart;
+            ns = sec * 1000000000LL + (rem * 1000000000LL) / freq.QuadPart;
+        }
+#elif defined(__APPLE__) && defined(MAC_OS_X_VERSION_MIN_REQUIRED) && (MAC_OS_X_VERSION_MIN_REQUIRED < 101200)
+        static mach_timebase_info_data_t tb;
+        static int init = 0;
+        if (!init) {
+            mach_timebase_info(&tb);
+            init = 1;
+        }
+        unsigned long long now = mach_absolute_time();
+        ns = static_cast<long long>((now * tb.numer) / tb.denom);
+#else
+        struct timespec ts;
+        if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+            ns = static_cast<long long>(ts.tv_sec) * 1000000000LL + static_cast<long long>(ts.tv_nsec);
+        }
+#endif
+    }
+    return ns;
+}
+
+pub fn monotonic_us() -> i64 {
+    return monotonic_ns() / 1000;
+}
+
 pub fn sleep_ms(ms: i64) {
     if ms <= 0 {
         return;

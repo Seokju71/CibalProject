@@ -12,7 +12,13 @@ extern fn floor(x: f64) -> f64;
 extern fn ceil(x: f64) -> f64;
 extern fn round(x: f64) -> f64;
 extern fn log(x: f64) -> f64;
+extern fn log2(x: f64) -> f64;
+extern fn log10(x: f64) -> f64;
 extern fn exp(x: f64) -> f64;
+extern fn asin(x: f64) -> f64;
+extern fn acos(x: f64) -> f64;
+extern fn atan(x: f64) -> f64;
+extern fn atan2(y: f64, x: f64) -> f64;
 
 pub const PI: f64 = 3.141592653589793;
 pub const E: f64 = 2.718281828459045;
@@ -55,4 +61,64 @@ pub fn floor_f64(x: f64) -> f64 { return floor(x); }
 pub fn ceil_f64(x: f64) -> f64 { return ceil(x); }
 pub fn round_f64(x: f64) -> f64 { return round(x); }
 pub fn log_f64(x: f64) -> f64 { return log(x); }
+pub fn log2_f64(x: f64) -> f64 { return log2(x); }
+pub fn log10_f64(x: f64) -> f64 { return log10(x); }
 pub fn exp_f64(x: f64) -> f64 { return exp(x); }
+pub fn asin_f64(x: f64) -> f64 { return asin(x); }
+pub fn acos_f64(x: f64) -> f64 { return acos(x); }
+pub fn atan_f64(x: f64) -> f64 { return atan(x); }
+pub fn atan2_f64(y: f64, x: f64) -> f64 { return atan2(y, x); }
+
+pub fn abs_i32(x: i32) -> i32 {
+    if x < 0 { return -x; }
+    return x;
+}
+
+pub fn min_i32(a: i32, b: i32) -> i32 {
+    if a < b { return a; }
+    return b;
+}
+
+pub fn max_i32(a: i32, b: i32) -> i32 {
+    if a > b { return a; }
+    return b;
+}
+
+pub fn clamp_i32(x: i32, lo: i32, hi: i32) -> i32 {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+pub fn abs_f32(x: f32) -> f32 {
+    if x < 0.0 { return -x; }
+    return x;
+}
+
+pub fn min_f32(a: f32, b: f32) -> f32 {
+    if a < b { return a; }
+    return b;
+}
+
+pub fn max_f32(a: f32, b: f32) -> f32 {
+    if a > b { return a; }
+    return b;
+}
+
+pub fn clamp_f32(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+pub fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
+    return a + (b - a) * t;
+}
+
+pub fn deg_to_rad(deg: f64) -> f64 {
+    return deg * (PI / 180.0);
+}
+
+pub fn rad_to_deg(rad: f64) -> f64 {
+    return rad * (180.0 / PI);
+}

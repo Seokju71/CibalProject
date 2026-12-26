@@ -3,8 +3,14 @@
 @header("stdlib.h");
 @header("string.h");
 @header("sys/stat.h");
+@raw {
+#ifdef _WIN32
+#include <direct.h>
+#endif
+}
 
 extern fn remove(path: str) -> i32;
+extern fn rename(old_path: str, new_path: str) -> i32;
 
 pub fn exists(path: str) -> bool {
     var ok_flag = false;
@@ -94,4 +100,101 @@ pub fn read_all(path: str) -> String? {
 
 pub fn remove_file(path: str) -> bool {
     return remove(path) == 0;
+}
+
+pub fn rename_file(old_path: str, new_path: str) -> bool {
+    return rename(old_path, new_path) == 0;
+}
+
+pub fn is_dir(path: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, mut ok_flag) {
+#ifdef _WIN32
+        struct _stat64 st;
+        ok_flag = (path != nullptr && _stat64(path, &st) == 0 && ((st.st_mode & _S_IFDIR) != 0));
+#else
+        struct stat st;
+        ok_flag = (path != nullptr && stat(path, &st) == 0 && S_ISDIR(st.st_mode));
+#endif
+    }
+    return ok_flag;
+}
+
+pub fn is_file(path: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, mut ok_flag) {
+#ifdef _WIN32
+        struct _stat64 st;
+        ok_flag = (path != nullptr && _stat64(path, &st) == 0 && ((st.st_mode & _S_IFREG) != 0));
+#else
+        struct stat st;
+        ok_flag = (path != nullptr && stat(path, &st) == 0 && S_ISREG(st.st_mode));
+#endif
+    }
+    return ok_flag;
+}
+
+pub fn mkdir(path: str) -> bool {
+    var ok_flag = false;
+    @raw(val path, mut ok_flag) {
+        if (path != nullptr && path[0] != '\0') {
+#ifdef _WIN32
+            ok_flag = (_mkdir(path) == 0);
+#else
+            ok_flag = (::mkdir(path, 0755) == 0);
+#endif
+        }
+    }
+    return ok_flag;
+}
+
+pub fn read_bytes(path: str) -> Vec<u8>? {
+    var out: Vec<u8> = Vec.new();
+    var ok_flag = false;
+    @raw(val path, mut out, mut ok_flag) {
+        FILE* f = (path != nullptr) ? fopen(path, "rb") : nullptr;
+        if (f != nullptr) {
+            if (fseek(f, 0, SEEK_END) == 0) {
+                long len = ftell(f);
+                if (len >= 0 && fseek(f, 0, SEEK_SET) == 0) {
+                    if (len == 0) {
+                        ok_flag = true;
+                    } else {
+                        unsigned char* buf = static_cast<unsigned char*>(malloc(static_cast<size_t>(len)));
+                        if (buf != nullptr) {
+                            size_t n = fread(buf, 1, static_cast<size_t>(len), f);
+                            if (n == static_cast<size_t>(len)) {
+                                if (out.ptr) { free(out.ptr); }
+                                out.ptr = buf;
+                                out.len_val = static_cast<unsigned long>(n);
+                                out.cap_val = static_cast<unsigned long>(len);
+                                ok_flag = true;
+                            } else {
+                                free(buf);
+                            }
+                        }
+                    }
+                }
+            }
+            fclose(f);
+        }
+    }
+    if ok_flag {
+        return some (mov out);
+    }
+    return nil;
+}
+
+pub fn write_bytes(path: str, brw data: Vec<u8>) -> bool {
+    var ok_flag = false;
+    @raw(val path, brw data, mut ok_flag) {
+        FILE* f = (path != nullptr) ? fopen(path, "wb") : nullptr;
+        if (f != nullptr) {
+            size_t len = static_cast<size_t>(data.len_val);
+            size_t written = (len > 0 && data.ptr != nullptr) ? fwrite(data.ptr, 1, len, f) : 0;
+            int closed = fclose(f);
+            ok_flag = (written == len && closed == 0);
+        }
+    }
+    return ok_flag;
 }

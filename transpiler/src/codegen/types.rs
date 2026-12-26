@@ -119,6 +119,11 @@ impl Codegen {
 
     pub(super) fn infer_cpp_type(&self, expr: &Expr) -> (String, Option<TypeRef>) {
         let sp = expr.span;
+        if expr.id != 0 {
+            if let Some(tr) = self.expr_types.get(&expr.id) {
+                return (self.emit_type(tr), Some(tr.clone()));
+            }
+        }
         let prim = |name: &str| {
             let tr = TypeRef {
                 kind: TypeKind::Named {
@@ -146,6 +151,19 @@ impl Codegen {
             ExprKind::Bool(_) => prim("bool"),
             ExprKind::Nil => ("void*".into(), None),
             ExprKind::Ident(n) => {
+                if n == "self" {
+                    if let Some(sname) = &self.current_struct {
+                        let tr = TypeRef {
+                            kind: TypeKind::Named {
+                                name: sname.clone(),
+                                args: vec![],
+                            },
+                            optional: false,
+                            span: Span::new(1, 1),
+                        };
+                        return (Self::escape_ident(sname), Some(tr));
+                    }
+                }
                 if let Some(l) = self.lookup_local(n) {
                     return (l.cpp_ty.clone(), l.ty_ref.clone());
                 }

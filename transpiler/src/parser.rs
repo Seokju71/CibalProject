@@ -8,6 +8,7 @@ pub struct Parser<'a> {
     src: &'a str,
     tokens: Vec<Spanned>,
     pos: usize,
+    next_expr_id: u32,
 }
 
 #[allow(dead_code)]
@@ -18,7 +19,14 @@ impl<'a> Parser<'a> {
             src,
             tokens,
             pos: 0,
+            next_expr_id: 1,
         }
+    }
+
+    fn next_id(&mut self) -> u32 {
+        let id = self.next_expr_id;
+        self.next_expr_id = self.next_expr_id.wrapping_add(1).max(1);
+        id
     }
 
     fn cur(&self) -> &Spanned {
@@ -964,6 +972,7 @@ impl<'a> Parser<'a> {
                         name,
                         ty,
                         init: Expr {
+                            id: self.next_id(),
                             kind: ExprKind::OrElse {
                                 lhs: Box::new(init),
                                 rhs: Box::new(rhs),
@@ -1165,6 +1174,7 @@ impl<'a> Parser<'a> {
                     Ok(Stmt::Assign {
                         target: expr.clone(),
                         value: Expr {
+                            id: self.next_id(),
                             kind: ExprKind::Binary {
                                 op: bin_op,
                                 lhs: Box::new(expr),
@@ -1426,6 +1436,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let rhs = self.parse_binary(0, allow_struct, false)?;
                 lhs = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::OrElse {
                         lhs: Box::new(lhs),
                         rhs: Box::new(rhs),
@@ -1441,6 +1452,7 @@ impl<'a> Parser<'a> {
                 self.expect(&Token::DotDot, "'..'")?;
                 let end = self.parse_binary(8, allow_struct, false)?;
                 lhs = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::InRange {
                         value: Box::new(lhs),
                         start: Box::new(start),
@@ -1477,6 +1489,7 @@ impl<'a> Parser<'a> {
                 return Err(self.err_here("comparison chaining is not allowed"));
             }
             lhs = Expr {
+                id: self.next_id(),
                 kind: ExprKind::Binary {
                     op,
                     lhs: Box::new(lhs),
@@ -1503,6 +1516,7 @@ impl<'a> Parser<'a> {
             self.bump();
             let expr = self.parse_unary(allow_struct)?;
             return Ok(Expr {
+                id: self.next_id(),
                 kind: ExprKind::Unary {
                     op,
                     expr: Box::new(expr),
@@ -1525,6 +1539,7 @@ impl<'a> Parser<'a> {
                             if raw.contains('{') || raw.contains('}') {
                                 let parts = self.split_interp(&raw, args[0].span)?;
                                 args[0] = Expr {
+                                    id: self.next_id(),
                                     kind: ExprKind::FStr(parts),
                                     span: args[0].span,
                                 };
@@ -1533,6 +1548,7 @@ impl<'a> Parser<'a> {
                     }
                 }
                 expr = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Call {
                         callee: Box::new(expr),
                         args,
@@ -1543,6 +1559,7 @@ impl<'a> Parser<'a> {
             } else if self.eat(&Token::Dot) {
                 let (field, _) = self.expect_ident("field or method name")?;
                 expr = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Field {
                         base: Box::new(expr),
                         field,
@@ -1553,6 +1570,7 @@ impl<'a> Parser<'a> {
                 let index = self.parse_expr(true)?;
                 self.expect(&Token::RBracket, "']'")?;
                 expr = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Index {
                         base: Box::new(expr),
                         index: Box::new(index),
@@ -1562,6 +1580,7 @@ impl<'a> Parser<'a> {
             } else if self.eat(&Token::As) {
                 let ty = self.parse_type()?;
                 expr = Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Cast {
                         expr: Box::new(expr),
                         ty,
@@ -1620,6 +1639,7 @@ impl<'a> Parser<'a> {
             Token::Int(n) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Int(n),
                     span: sp,
                 })
@@ -1627,8 +1647,10 @@ impl<'a> Parser<'a> {
             Token::TypedInt(n, ty_name) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Cast {
                         expr: Box::new(Expr {
+                            id: self.next_id(),
                             kind: ExprKind::Int(n),
                             span: sp,
                         }),
@@ -1647,6 +1669,7 @@ impl<'a> Parser<'a> {
             Token::Float(f) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Float(f),
                     span: sp,
                 })
@@ -1654,8 +1677,10 @@ impl<'a> Parser<'a> {
             Token::TypedFloat(f, ty_name) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Cast {
                         expr: Box::new(Expr {
+                            id: self.next_id(),
                             kind: ExprKind::Float(f),
                             span: sp,
                         }),
@@ -1674,6 +1699,7 @@ impl<'a> Parser<'a> {
             Token::Char(c) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Char(c),
                     span: sp,
                 })
@@ -1681,6 +1707,7 @@ impl<'a> Parser<'a> {
             Token::Str(s) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Str(s),
                     span: sp,
                 })
@@ -1689,6 +1716,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let parts = self.split_interp(&raw, sp)?;
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::FStr(parts),
                     span: sp,
                 })
@@ -1696,6 +1724,7 @@ impl<'a> Parser<'a> {
             Token::Bool(b) => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Bool(b),
                     span: sp,
                 })
@@ -1704,6 +1733,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let (variant, _) = self.expect_ident("enum variant name")?;
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::DotEnum(variant),
                     span: sp,
                 })
@@ -1727,6 +1757,7 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(&Token::RBrace, "'}'")?;
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Match {
                         value: Box::new(value),
                         arms,
@@ -1737,6 +1768,7 @@ impl<'a> Parser<'a> {
             Token::Nil => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Nil,
                     span: sp,
                 })
@@ -1744,6 +1776,7 @@ impl<'a> Parser<'a> {
             Token::SelfKw => {
                 self.bump();
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Ident("self".into()),
                     span: sp,
                 })
@@ -1755,6 +1788,7 @@ impl<'a> Parser<'a> {
                 self.expect(&Token::LParen, "'('")?;
                 let (args, _) = self.parse_args()?;
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::SuperCall { method, args },
                     span: sp,
                 })
@@ -1765,6 +1799,7 @@ impl<'a> Parser<'a> {
                     self.bump();
                     let fields = self.parse_field_inits()?;
                     Ok(Expr {
+                        id: self.next_id(),
                         kind: ExprKind::ObjLit {
                             name,
                             type_args: Vec::new(),
@@ -1774,6 +1809,7 @@ impl<'a> Parser<'a> {
                     })
                 } else {
                     Ok(Expr {
+                        id: self.next_id(),
                         kind: ExprKind::Ident(name),
                         span: sp,
                     })
@@ -1792,6 +1828,7 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(&Token::RBracket, "']'")?;
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::ArrayLit(elems),
                     span: sp,
                 })
@@ -1807,6 +1844,7 @@ impl<'a> Parser<'a> {
                     return Err(self.err(sp, "@raw expression requires '-> Type'"));
                 }
                 Ok(Expr {
+                    id: self.next_id(),
                     kind: ExprKind::RawExpr(raw),
                     span: sp,
                 })
@@ -1825,6 +1863,7 @@ impl<'a> Parser<'a> {
                         return Err(self.err(sp, "tuple literal supports 2 or 3 elements"));
                     }
                     Ok(Expr {
+                        id: self.next_id(),
                         kind: ExprKind::Tuple(elems),
                         span: sp,
                     })
@@ -1855,6 +1894,7 @@ impl<'a> Parser<'a> {
                 if self.cur().token == Token::LBrace {
                     let b = self.parse_block()?;
                     Ok(Expr {
+                        id: self.next_id(),
                         kind: ExprKind::Lambda {
                             params,
                             ret_ty,
@@ -1866,6 +1906,7 @@ impl<'a> Parser<'a> {
                 } else {
                     let e = self.parse_expr(true)?;
                     Ok(Expr {
+                        id: self.next_id(),
                         kind: ExprKind::Lambda {
                             params,
                             ret_ty,
@@ -1880,7 +1921,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn split_interp(&self, raw: &str, span: Span) -> Result<Vec<InterpPart>, Diagnostic> {
+    fn split_interp(&mut self, raw: &str, span: Span) -> Result<Vec<InterpPart>, Diagnostic> {
         let mut parts = Vec::new();
         let mut text = String::new();
         let chars: Vec<char> = raw.chars().collect();
@@ -1920,7 +1961,9 @@ impl<'a> Parser<'a> {
                     }
                     let toks = crate::lexer::Lexer::new(self.file, &expr_src).tokenize()?;
                     let mut sub = Parser::new(self.file, &expr_src, toks);
+                    sub.next_expr_id = self.next_expr_id;
                     let ex = sub.parse_expr(true)?;
+                    self.next_expr_id = sub.next_expr_id;
                     parts.push(InterpPart::Expr(ex));
                 }
                 '}' => {
@@ -1951,6 +1994,7 @@ impl<'a> Parser<'a> {
                 self.parse_expr(true)?
             } else {
                 Expr {
+                    id: self.next_id(),
                     kind: ExprKind::Ident(fname.clone()),
                     span: fsp,
                 }
