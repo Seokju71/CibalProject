@@ -1669,13 +1669,7 @@ mod tests {
         std::fs::write(&h_path, &gen.header).unwrap();
         std::fs::write(&cpp_path, &gen.source).unwrap();
 
-        let status = std::process::Command::new(test_cxx())
-            .args(["-std=c++11", "-c"])
-            .arg(&cpp_path)
-            .arg("-o")
-            .arg(&o_path)
-            .output()
-            .unwrap();
+        let status = test_cxx_compile(std::path::Path::new(&cpp_path), std::path::Path::new(&o_path), true, false);
         assert!(
             status.status.success(),
             "clang++ failed for {}:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -1688,6 +1682,43 @@ mod tests {
 
     fn test_cxx() -> String {
         std::env::var("CXX").unwrap_or_else(|_| "clang++".to_string())
+    }
+
+    fn is_msvc_cxx(cxx: &str) -> bool {
+        let low = std::path::Path::new(cxx)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(cxx)
+            .to_ascii_lowercase();
+        low == "cl" || low == "cl.exe"
+    }
+
+    fn test_cxx_compile(cpp: &std::path::Path, out: &std::path::Path, compile_only: bool, strict_warn: bool) -> std::process::Output {
+        let cxx = test_cxx();
+        let mut cmd = std::process::Command::new(&cxx);
+        if is_msvc_cxx(&cxx) {
+            cmd.args(["/nologo", "/std:c++14", "/EHsc"]);
+            if compile_only {
+                cmd.arg("/c");
+                cmd.arg(format!("/Fo:{}", out.display()));
+            } else {
+                if let Some(dir) = out.parent() {
+                    cmd.arg(format!("/Fo:{}{}", dir.display(), std::path::MAIN_SEPARATOR));
+                }
+                cmd.arg(format!("/Fe:{}", out.display()));
+            }
+            cmd.arg(cpp);
+        } else {
+            cmd.arg("-std=c++11");
+            if strict_warn {
+                cmd.args(["-Wall", "-Wextra", "-Werror"]);
+            }
+            if compile_only {
+                cmd.arg("-c");
+            }
+            cmd.arg(cpp).arg("-o").arg(out);
+        }
+        cmd.output().expect("C++ compiler failed to spawn")
     }
 
     #[test]
@@ -1746,13 +1777,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("new_features.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("new_features.cpp"), &gen.source).unwrap();
 
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11", "-c"])
-            .arg(tmp.join("new_features.cpp"))
-            .arg("-o")
-            .arg(tmp.join("new_features.o"))
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("new_features.cpp"), &tmp.join("new_features.o"), true, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -1828,13 +1853,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_1.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_1");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11"])
-            .arg(tmp.join("v04_1.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v04_1.cpp"), &&bin, false, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -1895,13 +1914,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_2.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_2");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11"])
-            .arg(tmp.join("v04_2.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v04_2.cpp"), &&bin, false, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -1992,13 +2005,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_3.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_3");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11"])
-            .arg(tmp.join("v04_3.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v04_3.cpp"), &&bin, false, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -2084,13 +2091,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v05.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v05");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11"])
-            .arg(tmp.join("v05.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v05.cpp"), &&bin, false, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}\n--- .h ---\n{}\n--- .cpp ---\n{}",
@@ -2151,13 +2152,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v08.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v08.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v08");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11"])
-            .arg(tmp.join("v08.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v08.cpp"), &&bin, false, false);
         assert!(
             out.status.success(),
             "clang++ failed:\n{}",
@@ -2210,13 +2205,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("sfx.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("sfx.cpp"), &gen.source).unwrap();
         let bin = tmp.join("sfx");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11", "-Wall", "-Wextra"])
-            .arg(tmp.join("sfx.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("sfx.cpp"), &bin, false, false);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(std::process::Command::new(&bin).status().unwrap().code(), Some(0));
 
@@ -2270,13 +2259,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v09.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v09.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v09");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11", "-Wall", "-Wextra"])
-            .arg(tmp.join("v09.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v09.cpp"), &bin, false, false);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(std::process::Command::new(&bin).status().unwrap().code(), Some(0));
     }
@@ -2342,13 +2325,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v11.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v11.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v11");
-        let out = std::process::Command::new(test_cxx())
-            .args(["-std=c++11", "-Wall", "-Wextra"])
-            .arg(tmp.join("v11.cpp"))
-            .arg("-o")
-            .arg(&bin)
-            .output()
-            .unwrap();
+        let out = test_cxx_compile(&tmp.join("v11.cpp"), &bin, false, false);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(std::process::Command::new(&bin).status().unwrap().code(), Some(0));
     }
@@ -2530,18 +2507,7 @@ fn main() -> i32 {
         let bin_path = dir.join("edge_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new(test_cxx())
-            .args([
-                "-std=c++11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                cpp_path.to_str().unwrap(),
-                "-o",
-                bin_path.to_str().unwrap(),
-            ])
-            .status()
-            .expect("clang++ failed to spawn");
+        let status = test_cxx_compile(std::path::Path::new(cpp_path.to_str().unwrap()), std::path::Path::new(bin_path.to_str().unwrap()), false, true).status;
         assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
         let run = std::process::Command::new(&bin_path)
             .status()
@@ -2586,18 +2552,7 @@ fn main() -> i32 {
         let bin_path = dir.join("shadow_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new(test_cxx())
-            .args([
-                "-std=c++11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                cpp_path.to_str().unwrap(),
-                "-o",
-                bin_path.to_str().unwrap(),
-            ])
-            .status()
-            .expect("clang++ failed to spawn");
+        let status = test_cxx_compile(std::path::Path::new(cpp_path.to_str().unwrap()), std::path::Path::new(bin_path.to_str().unwrap()), false, true).status;
         assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
         let run = std::process::Command::new(&bin_path)
             .status()
@@ -2689,18 +2644,7 @@ fn main() -> i32 {
         let bin_path = dir.join("v25_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new(test_cxx())
-            .args([
-                "-std=c++11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                cpp_path.to_str().unwrap(),
-                "-o",
-                bin_path.to_str().unwrap(),
-            ])
-            .status()
-            .expect("clang++ failed to spawn");
+        let status = test_cxx_compile(std::path::Path::new(cpp_path.to_str().unwrap()), std::path::Path::new(bin_path.to_str().unwrap()), false, true).status;
         assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
         let run = std::process::Command::new(&bin_path)
             .status()

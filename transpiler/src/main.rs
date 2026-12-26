@@ -784,25 +784,55 @@ fn main() {
         entry_stem.clone()
     };
     let bin_path = out_dir.join(&bin_name);
-    let cxx = if Command::new("clang++").arg("--version").output().is_ok() {
-        "clang++"
+    let cxx = if let Ok(env_cxx) = env::var("CXX") {
+        env_cxx
+    } else if cfg!(windows) && Command::new("cl").arg("/?").output().is_ok() {
+        "cl".to_string()
+    } else if Command::new("clang++").arg("--version").output().is_ok() {
+        "clang++".to_string()
     } else {
-        "g++"
+        "g++".to_string()
     };
-    let mut compile_cmd = Command::new(cxx);
-    compile_cmd.args(["-std=c++11"]);
-    if is_release {
-        compile_cmd.args(["-O2", "-DNDEBUG"]);
+    let is_msvc = {
+        let low = Path::new(&cxx)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&cxx)
+            .to_ascii_lowercase();
+        low == "cl" || low == "cl.exe"
+    };
+    let mut compile_cmd = Command::new(&cxx);
+    if is_msvc {
+        compile_cmd.args(["/nologo", "/std:c++14", "/EHsc"]);
+        if is_release {
+            compile_cmd.args(["/O2", "/DNDEBUG"]);
+        } else {
+            compile_cmd.arg("/Zi");
+        }
+        if force_boundscheck {
+            compile_cmd.arg("/DCB_BOUNDSCHECK=1");
+        }
+        let fo_dir = format!("{}{}", out_dir.display(), std::path::MAIN_SEPARATOR);
+        compile_cmd.arg(format!("/Fo:{}", fo_dir));
+        compile_cmd.arg(format!("/Fe:{}", bin_path.display()));
+        for cpp in &cpp_files {
+            compile_cmd.arg(cpp);
+        }
     } else {
-        compile_cmd.arg("-g");
+        compile_cmd.args(["-std=c++11"]);
+        if is_release {
+            compile_cmd.args(["-O2", "-DNDEBUG"]);
+        } else {
+            compile_cmd.arg("-g");
+        }
+        if force_boundscheck {
+            compile_cmd.arg("-DCB_BOUNDSCHECK=1");
+        }
+        for cpp in &cpp_files {
+            compile_cmd.arg(cpp);
+        }
+        compile_cmd.arg("-o").arg(&bin_path);
     }
-    if force_boundscheck {
-        compile_cmd.arg("-DCB_BOUNDSCHECK=1");
-    }
-    for cpp in &cpp_files {
-        compile_cmd.arg(cpp);
-    }
-    compile_cmd.arg("-o").arg(&bin_path);
     // Collect @link("...") directives across all modules (deduplicated, OS-aware)
     let mut seen_libs = HashSet::new();
     let mut link_libs = Vec::new();
@@ -838,8 +868,22 @@ fn main() {
     for m in &modules {
         collect_links(&m.prog.items, &mut seen_libs, &mut link_libs);
     }
-    for lib in &link_libs {
-        compile_cmd.arg(format!("-l{}", lib));
+    if is_msvc {
+        let msvc_libs: Vec<String> = link_libs
+            .iter()
+            .filter(|l| l.as_str() != "m" && l.as_str() != "pthread")
+            .map(|l| format!("{}.lib", l))
+            .collect();
+        if !msvc_libs.is_empty() {
+            compile_cmd.arg("/link");
+            for lib in &msvc_libs {
+                compile_cmd.arg(lib);
+            }
+        }
+    } else {
+        for lib in &link_libs {
+            compile_cmd.arg(format!("-l{}", lib));
+        }
     }
     match compile_cmd.status() {
         Ok(st) if st.success() => {}

@@ -23,14 +23,9 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Setup MinGW-w64 C++11 toolchain (Windows)
+      - name: Setup MSVC developer environment (Windows)
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: false
-          install: mingw-w64-x86_64-gcc
-          path-type: inherit
+        uses: ilammy/msvc-dev-cmd@v1
 
       - name: Run transpiler unit & integration tests (Linux / macOS)
         if: runner.os != 'Windows'
@@ -40,7 +35,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          CXX: g++
+          CXX: cl
         run: cargo test --manifest-path transpiler/Cargo.toml
 
       - name: Build release binary (Linux / macOS)
@@ -76,16 +71,19 @@ jobs:
           ./bin/cibal run examples/pass/pass_realtime.cib
           ./bin/cibal run examples/pass/pass_lambda.cib
 
-      - name: Verify Windows .exe build & run
+      - name: Verify Windows .exe build & run (MSVC)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CXX: cl
         run: |
           New-Item -ItemType Directory -Force -Path "$env:TEMP\cibal_core_ci" | Out-Null
-          $cxx = if (Get-Command g++ -ErrorAction SilentlyContinue) { "g++" } else { "clang++" }
           foreach ($mod in @("fs","path","proc","time","thread","atomic","ringbuf","arena","dsp","math","rand","io","strutil","map","set")) {
             .\bin\cibal.exe check "lib\core\$mod.cib"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             .\bin\cibal.exe build "lib\core\$mod.cib"
-            & $cxx -std=c++11 -c "lib\core\$mod.cpp" -o "$env:TEMP\cibal_core_ci\$mod.o"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cl /nologo /std:c++14 /EHsc /c "lib\core\$mod.cpp" "/Fo:$env:TEMP\cibal_core_ci\$mod.obj"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           .\bin\cibal.exe check "lib\core\env.cib"

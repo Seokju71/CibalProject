@@ -75,7 +75,7 @@ make uninstall PREFIX=/opt/cibal
 # 제거
 .\install.ps1 -Prefix "C:\Tools\Cibal" -Uninstall
 ```
-- Windows에서는 **MinGW-w64 (`g++` / `clang++ -std=c++11`)**를 1차 권장 C++11 툴체인으로 사용합니다. *(Git Bash / MSYS2 환경에서는 `Makefile`도 사용 가능)*
+- Windows에서는 **MSVC (`cl.exe`, Developer PowerShell)**를 1차 지원하며, `CXX=g++`/`clang++` 환경변수로 MinGW-w64도 선택할 수 있습니다. *(Git Bash / MSYS2 환경에서는 `Makefile`도 사용 가능)*
 
 ### 예제 실행
 ```sh
