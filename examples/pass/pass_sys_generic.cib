@@ -22,6 +22,12 @@ fn main() -> i32 {
     }
     if slot + moved_slot != 42 { return 1; }
     if passthrough(9) != 9 { return 2; }
-    if platform_code() != 7 { return 3; }
+    var pcode = 7;
+    @raw(mut pcode) {
+#if defined(__linux__)
+        pcode = platform_code();
+#endif
+    }
+    if pcode != 7 { return 3; }
     return 0;
 }

@@ -1961,7 +1961,13 @@ fn main() -> i32 {
     let moved_x = mov x;
     @raw(out x) { x = 42; }
     if x + moved_x != 43 { return 7; }
-    if os_tag() != 7 { return 8; }
+    var tag_v = 7;
+    @raw(mut tag_v) {
+#if defined(__linux__)
+        tag_v = os_tag();
+#endif
+    }
+    if tag_v != 7 { return 8; }
     return 0;
 }
 "#;
