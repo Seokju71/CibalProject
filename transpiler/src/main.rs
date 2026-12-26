@@ -98,6 +98,24 @@ fn resolve_import_path(base_dir: &Path, name: &str) -> PathBuf {
             break;
         }
     }
+    if let Ok(lib_env) = env::var("CIBAL_LIB") {
+        let cand = PathBuf::from(lib_env).join(&rel);
+        if cand.exists() {
+            return cand;
+        }
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            for cand in [
+                exe_dir.join("..").join("lib").join("cibal").join(&rel),
+                exe_dir.join("..").join("lib").join(&rel),
+            ] {
+                if cand.exists() {
+                    return cand;
+                }
+            }
+        }
+    }
     let cwd_lib = Path::new("lib").join(&rel);
     if cwd_lib.exists() {
         return cwd_lib;

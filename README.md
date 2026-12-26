@@ -41,6 +41,42 @@ cargo build --release --manifest-path transpiler/Cargo.toml
 cp transpiler/target/release/cibal bin/cibal
 ```
 
+### 시스템 설치 및 `PATH` 지정
+
+#### Linux / macOS (`Makefile`)
+```sh
+# 기본 설치 (~/.local/bin, ~/.local/lib/cibal)
+make install
+
+# 특정 폴더에 설치 + 셸 설정 파일에 PATH 자동 추가 (중복 방지)
+make install PREFIX=/opt/cibal ADD_PATH=1
+
+# 실행 파일 / 라이브러리 경로 / PATH 설정 파일 개별 지정
+make install BINDIR=/custom/bin LIBDIR=/custom/share/cibal ADD_PATH=1 PATH_FILE=~/.bashrc
+
+# 제거
+make uninstall PREFIX=/opt/cibal
+```
+- `ADD_PATH=1` 기본 `PATH_FILE`: Linux `~/.profile`, macOS `< 10.15` `~/.bash_profile`, macOS `≥ 10.15` `~/.zshrc`
+- 설치된 `cibal`은 `<exe>/../lib/cibal` 또는 환경변수 `CIBAL_LIB`에서 표준 라이브러리를 자동 탐색합니다.
+- 기타 유용한 타겟: `make build`, `make test`, `make check-core`, `make demos`, `make clean`, `make clean-all`
+
+#### Windows (PowerShell, `install.ps1`)
+```powershell
+# 기본 설치 (%LOCALAPPDATA%\Cibal\bin, %LOCALAPPDATA%\Cibal\lib\cibal)
+.\install.ps1
+
+# 특정 폴더에 설치 + 사용자 PATH 자동 등록 (중복 방지)
+.\install.ps1 -Prefix "C:\Tools\Cibal" -AddPath
+
+# 실행 파일 / 라이브러리 경로 개별 지정
+.\install.ps1 -Prefix "D:\dev\cibal" -BinDir "D:\bin" -LibDir "D:\share\cibal"
+
+# 제거
+.\install.ps1 -Prefix "C:\Tools\Cibal" -Uninstall
+```
+- Windows에서는 **MinGW-w64 (`g++` / `clang++ -std=c++11`)**를 1차 권장 C++11 툴체인으로 사용합니다. *(Git Bash / MSYS2 환경에서는 `Makefile`도 사용 가능)*
+
 ### 예제 실행
 ```sh
 ./bin/cibal run examples/pass/pass_basic.cib
