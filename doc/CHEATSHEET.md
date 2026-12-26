@@ -213,7 +213,7 @@ struct Buf {
 
 | 모듈 | 주요 타입·상수 | 공개 함수 시그니처 |
 |---|---|---|
-| `core.fs` | — | `exists(path: str) -> bool`, `is_dir(path: str) -> bool`, `is_file(path: str) -> bool`, `file_size(path: str) -> i64`, `mkdir(path: str) -> bool`, `rename_file(old: str, new: str) -> bool`, `write_all(path: str, content: str) -> bool`, `append_all(path: str, content: str) -> bool`, `read_all(path: str) -> String?`, `read_bytes(path: str) -> Vec<u8>?`, `write_bytes(path: str, brw data: Vec<u8>) -> bool`, `remove_file(path: str) -> bool` |
+| `core.fs` | — | `exists(path: str) -> bool`, `is_dir(path: str) -> bool`, `is_file(path: str) -> bool`, `file_size(path: str) -> i64`, `make_dir(path: str) -> bool`, `rename_file(old: str, new: str) -> bool`, `write_all(path: str, content: str) -> bool`, `append_all(path: str, content: str) -> bool`, `read_all(path: str) -> String?`, `read_bytes(path: str) -> Vec<u8>?`, `write_bytes(path: str, brw data: Vec<u8>) -> bool`, `remove_file(path: str) -> bool` |
 | `core.path` | — | `is_abs(p: str) -> bool`, `join(base: str, child: str) -> String`, `dirname(p: str) -> String`, `base_name(p: str) -> String`, `extension(p: str) -> String` |
 | `core.time` | — | `now_unix_sec() -> i64`, `now_unix_ms() -> i64`, `monotonic_ms() -> i64`, `monotonic_us() -> i64`, `monotonic_ns() -> i64`, `sleep_ms(ms: i64)` |
 | `core.env` | — | `get(name: str) -> String?`, `set(name: str, value: str) -> bool`, `remove(name: str) -> bool`, `cwd() -> String?`, `pid() -> i32`, `exit_proc(code: i32)`, `args() -> Vec<String>`, `args_count() -> i32`, `arg(idx: i32) -> String?` |

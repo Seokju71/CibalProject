@@ -134,7 +134,7 @@ pub fn is_file(path: str) -> bool {
     return ok_flag;
 }
 
-pub fn mkdir(path: str) -> bool {
+pub fn make_dir(path: str) -> bool {
     var ok_flag = false;
     @raw(val path, mut ok_flag) {
         if (path != nullptr && path[0] != '\0') {

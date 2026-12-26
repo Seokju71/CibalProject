@@ -6,7 +6,7 @@ Cibal 표준/코어 모듈 및 기본 C API 래퍼를 배치합니다. (`import 
 
 | 모듈 | 주요 공개 API | `@raw` | 헤더 / 링크 의존성 | 플랫폼 |
 |---|---|---|---|---|
-| `core.fs` | `exists`, `is_dir`, `is_file`, `file_size`, `mkdir`, `rename_file`, `write_all`, `append_all`, `read_all`, `read_bytes`, `write_bytes`, `remove_file` | OS 분기·`stdio` | `<stdio.h>`, `<stdlib.h>`, `<string.h>`, `<sys/stat.h>` (`_WIN32`: `<direct.h>`) | Linux / macOS / Windows (`_stat64`) |
+| `core.fs` | `exists`, `is_dir`, `is_file`, `file_size`, `make_dir`, `rename_file`, `write_all`, `append_all`, `read_all`, `read_bytes`, `write_bytes`, `remove_file` | OS 분기·`stdio` | `<stdio.h>`, `<stdlib.h>`, `<string.h>`, `<sys/stat.h>` (`_WIN32`: `<direct.h>`) | Linux / macOS / Windows (`_stat64`) |
 | `core.path` | `is_abs`, `join`, `dirname`, `base_name`, `extension` | **0개** | 없음 (순수 Cibal) | 전체 |
 | `core.time` | `now_unix_sec`, `now_unix_ms`, `monotonic_ms`, `monotonic_us`, `monotonic_ns`, `sleep_ms` | OS 분기 | `<time.h>` + OS 분기 (`<windows.h>` / `mach_time.h` / `sys/time.h`) | Linux / 구형 macOS (<10.12) / Windows |
 | `core.math` | `PI`, `E`, `abs_*`/`min_*`/`max_*`/`clamp_*` (`i32`/`i64`/`f32`/`f64`), `sqrt_f64`, `pow_f64`, `sin_f64`, `cos_f64`, `tan_f64`, `asin_f64`, `acos_f64`, `atan_f64`, `atan2_f64`, `floor_f64`, `ceil_f64`, `round_f64`, `log_f64`, `log2_f64`, `log10_f64`, `exp_f64`, `lerp_f64`, `deg_to_rad`, `rad_to_deg` | **0개** | `<math.h>` / `@link("m")` | Linux / macOS / Windows |
