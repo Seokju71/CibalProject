@@ -413,7 +413,11 @@ impl<'a> Parser<'a> {
                 match self.cur().token {
                     Token::Int(n) => {
                         self.bump();
-                        Some(if neg { -n } else { n })
+                        let val = if neg { -n } else { n };
+                        if !(i64::MIN as i128..=i64::MAX as i128).contains(&val) {
+                            return Err(self.err_here("enum discriminant out of i64 range"));
+                        }
+                        Some(val as i64)
                     }
                     ref other => {
                         return Err(self.err_here(format!(
@@ -1192,7 +1196,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_match_pat(&mut self) -> Result<MatchPat, Diagnostic> {
+    fn parse_match_pat_single(&mut self) -> Result<MatchPat, Diagnostic> {
         let pat = match self.cur().token.clone() {
             Token::Ident(s) if s == "_" => {
                 self.bump();
@@ -1285,6 +1289,30 @@ impl<'a> Parser<'a> {
         Ok(pat)
     }
 
+    fn parse_match_pat(&mut self) -> Result<MatchPat, Diagnostic> {
+        let first = self.parse_match_pat_single()?;
+        if !self.eat(&Token::Or) {
+            return Ok(first);
+        }
+        let mut pats = vec![first];
+        pats.push(self.parse_match_pat_single()?);
+        while self.eat(&Token::Or) {
+            pats.push(self.parse_match_pat_single()?);
+        }
+        for p in &pats {
+            if matches!(
+                p,
+                MatchPat::Some(_)
+                    | MatchPat::Ok(_)
+                    | MatchPat::Err(_)
+                    | MatchPat::EnumPayload { .. }
+            ) {
+                return Err(self.err_here("bindings are not allowed inside OR ('|') match patterns"));
+            }
+        }
+        Ok(MatchPat::Or(pats))
+    }
+
     fn parse_match(&mut self) -> Result<Stmt, Diagnostic> {
         let sp = self.span();
         self.expect(&Token::Match, "'match'")?;
@@ -1294,6 +1322,11 @@ impl<'a> Parser<'a> {
         while self.cur().token != Token::RBrace && self.cur().token != Token::Eof {
             let asp = self.span();
             let pat = self.parse_match_pat()?;
+            let guard = if self.eat(&Token::If) {
+                Some(self.parse_expr(true)?)
+            } else {
+                None
+            };
             self.expect(&Token::FatArrow, "'=>'")?;
             let body = if self.cur().token == Token::LBrace {
                 self.parse_block()?
@@ -1317,6 +1350,7 @@ impl<'a> Parser<'a> {
             self.eat(&Token::Comma);
             arms.push(MatchArm {
                 pat,
+                guard,
                 body,
                 span: asp,
             });
@@ -1746,11 +1780,17 @@ impl<'a> Parser<'a> {
                 while self.cur().token != Token::RBrace && self.cur().token != Token::Eof {
                     let asp = self.span();
                     let pat = self.parse_match_pat()?;
+                    let guard = if self.eat(&Token::If) {
+                        Some(self.parse_expr(true)?)
+                    } else {
+                        None
+                    };
                     self.expect(&Token::FatArrow, "'=>'")?;
                     let arm_val = self.parse_expr(true)?;
                     self.eat(&Token::Comma);
                     arms.push(MatchExprArm {
                         pat,
+                        guard,
                         value: arm_val,
                         span: asp,
                     });

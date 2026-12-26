@@ -7,7 +7,7 @@
 * **Version:** `0.1`
 * **기준 명세:** `doc/SPEC.md` (v0.3 + v0.4~v2.2 확장 반영)
 * **구현 언어:** Rust (edition 2021, 외부 크레이트 없음)
-* **현재 위치:** 단계 0~7 + v0.4~v2.4 전체 완료 (`cargo test` 58/58 통과, `bin/cibal` 릴리스 빌드 완료, `cibal-0.11.0.vsix` 패키징 완료)
+* **현재 위치:** 단계 0~7 + v0.4~v2.5 전체 완료 (`cargo test` 59/59 통과, `bin/cibal` 릴리스 빌드 완료, `cibal-0.11.0.vsix` 패키징 완료)
 
 ---
 
@@ -120,7 +120,12 @@
   - **소유권·`Span`·`destroy` 강화**: `destroy` 내 `mov self`/`mov self.<field>`(`E3007`)·`self = ...`(`E3002`) 차단, `impl` 메서드 `Span<T>` 반환 출처 체인(`method_span_ret_params`), 모듈 경계 `OwnershipChecker::set_imported_span_ret_params` 전파
   - **코드젠 정확성 & `Expr.id` 기반 타입 전달**: 이동 전용 필드 `struct` 생성자 `static_cast<T&&>(nm)`, `impl` 내부 `self` 타입 추론 수정, `impl` 내 동명 자유 함수 호출 `::(cb_mod_<ns>::)fn` 한정, `let` 이동 전용 `return` 조기 차단(`E3007`), `Expr.id: u32` 도입 + `split_interp` ID 카운터 공유 + `TypeChecker` `expr_types` → `Codegen` 전달
   - **문서**: `doc/SELF_HOSTING.md`(셀프호스팅 로드맵 & 갭 분석) 추가, `lib/core/README.md`·`CHEATSHEET.md`·`TESTS.md`·`README.md`·`ci.yml` 동기화
-- **다음 단계 (우선순위 순 — v2.5+ 백로그)**:
+- **완료(v2.5 `u64` · OR/가드 매칭 · `Box<T>` · 제네릭 `HashMap<K, V>`)**:
+  - **v2.5-1**: `Token::Int(i128)` / `ExprKind::Int(i128)` + `{}ULL`로 **`u64` 풀 범위 리터럴(`> i64::MAX`)** 지원 (`core.{rand,map,set}` 표준 64비트 상수 적용)
+  - **v2.5-2**: `match` 문장/식의 **OR 패턴(`p1 | p2`)** 및 **매치 가드(`if cond`, `E2002`)** 지원 (바인딩 가드는 C++11 람다 평가)
+  - **v2.5-3**: 무STL **이동 전용 `Box<T>`** 힙 스마트 포인터(`Box.new`/`b.get()`, `#ifndef CB_RT_BOX`, `@realtime` `E5001`/`E5002` 차단)
+  - **v2.5-4**: 무STL **제네릭 `HashMap<K, V>`** (`HashMap.new()`, `set`/`get`/`contains`/`remove`/`len`/`cap`/`is_empty`/`clear`, `cb_hash_key`/`cb_eq_key` 특수화, 부하율 0.7 리해싱, `@realtime` 차단)
+- **다음 단계 (우선순위 순 — v2.6+ 백로그)**:
 
   | 순위 | 중요도 | 항목 | 목적 · 비고 |
   |---|---|---|---|

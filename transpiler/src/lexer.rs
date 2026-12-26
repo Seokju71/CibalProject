@@ -3,8 +3,8 @@ use crate::diag::Diagnostic;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     Ident(String),
-    Int(i64),
-    TypedInt(i64, String),
+    Int(i128),
+    TypedInt(i128, String),
     Float(f64),
     TypedFloat(f64, String),
     Char(char),
@@ -224,8 +224,9 @@ impl<'a> Lexer<'a> {
             if digits.is_empty() {
                 return Err(self.err(line, col, "invalid hex literal"));
             }
-            let val = i64::from_str_radix(&digits, 16)
-                .map_err(|_| self.err(line, col, "integer literal out of range"))?;
+            let val = u64::from_str_radix(&digits, 16)
+                .map_err(|_| self.err(line, col, "integer literal out of range"))?
+                as i128;
             return match self.read_num_suffix(false, line, col)? {
                 Some(ty) => Ok(Token::TypedInt(val, ty)),
                 None => Ok(Token::Int(val)),
@@ -248,8 +249,9 @@ impl<'a> Lexer<'a> {
             if digits.is_empty() {
                 return Err(self.err(line, col, "invalid binary literal"));
             }
-            let val = i64::from_str_radix(&digits, 2)
-                .map_err(|_| self.err(line, col, "integer literal out of range"))?;
+            let val = u64::from_str_radix(&digits, 2)
+                .map_err(|_| self.err(line, col, "integer literal out of range"))?
+                as i128;
             return match self.read_num_suffix(false, line, col)? {
                 Some(ty) => Ok(Token::TypedInt(val, ty)),
                 None => Ok(Token::Int(val)),
@@ -290,10 +292,10 @@ impl<'a> Lexer<'a> {
                 Err(_) => Err(self.err(line, col, "invalid float literal")),
             }
         } else {
-            match int_buf.parse::<i64>() {
+            match int_buf.parse::<u64>() {
                 Ok(v) => match self.read_num_suffix(false, line, col)? {
-                    Some(ty) => Ok(Token::TypedInt(v, ty)),
-                    None => Ok(Token::Int(v)),
+                    Some(ty) => Ok(Token::TypedInt(v as i128, ty)),
+                    None => Ok(Token::Int(v as i128)),
                 },
                 Err(_) => Err(self.err(line, col, "integer literal out of range")),
             }

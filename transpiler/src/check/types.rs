@@ -34,7 +34,7 @@ pub enum Ty {
     TypeParam(String),
     Nil,
     /// Untyped integer literal for contextual/bidirectional inference.
-    IntLit(i64),
+    IntLit(i128),
     /// Untyped float literal for contextual/bidirectional inference.
     FloatLit(u64),
 }
@@ -73,16 +73,16 @@ impl Ty {
         }
     }
 
-    pub fn fits_int_literal(&self, v: i64) -> bool {
+    pub fn fits_int_literal(&self, v: i128) -> bool {
         match self {
-            Ty::I8 => (i8::MIN as i64..=i8::MAX as i64).contains(&v),
-            Ty::I16 => (i16::MIN as i64..=i16::MAX as i64).contains(&v),
-            Ty::I32 => (i32::MIN as i64..=i32::MAX as i64).contains(&v),
-            Ty::I64 | Ty::Isize => true,
-            Ty::U8 => (0..=u8::MAX as i64).contains(&v),
-            Ty::U16 => (0..=u16::MAX as i64).contains(&v),
-            Ty::U32 => (0..=u32::MAX as i64).contains(&v),
-            Ty::U64 | Ty::Usize => v >= 0,
+            Ty::I8 => (i8::MIN as i128..=i8::MAX as i128).contains(&v),
+            Ty::I16 => (i16::MIN as i128..=i16::MAX as i128).contains(&v),
+            Ty::I32 => (i32::MIN as i128..=i32::MAX as i128).contains(&v),
+            Ty::I64 | Ty::Isize => (i64::MIN as i128..=i64::MAX as i128).contains(&v),
+            Ty::U8 => (0..=u8::MAX as i128).contains(&v),
+            Ty::U16 => (0..=u16::MAX as i128).contains(&v),
+            Ty::U32 => (0..=u32::MAX as i128).contains(&v),
+            Ty::U64 | Ty::Usize => (0..=u64::MAX as i128).contains(&v),
             _ => false,
         }
     }
@@ -358,7 +358,7 @@ impl<'a> TypeChecker<'a> {
                     .map(|info| !info.is_copy)
                     .unwrap_or(false)
             }
-            Ty::Generic(name, _) if name == "Vec" => true,
+            Ty::Generic(name, _) if name == "Vec" || name == "Box" || name == "HashMap" => true,
             _ => false,
         }
     }
@@ -1070,6 +1070,29 @@ impl<'a> TypeChecker<'a> {
                     }
                     let elem = self.resolve_type(&args[0])?;
                     Ty::Generic("Vec".into(), vec![elem])
+                }
+                "Box" => {
+                    if args.len() != 1 {
+                        return Err(self.err(
+                            tr.span,
+                            "E2001",
+                            "Box requires exactly 1 type argument: Box<T>",
+                        ));
+                    }
+                    let elem = self.resolve_type(&args[0])?;
+                    Ty::Generic("Box".into(), vec![elem])
+                }
+                "HashMap" => {
+                    if args.len() != 2 {
+                        return Err(self.err(
+                            tr.span,
+                            "E2001",
+                            "HashMap requires exactly 2 type arguments: HashMap<K, V>",
+                        ));
+                    }
+                    let k = self.resolve_type(&args[0])?;
+                    let v = self.resolve_type(&args[1])?;
+                    Ty::Generic("HashMap".into(), vec![k, v])
                 }
                 "Span" => {
                     if args.len() != 1 {
@@ -1819,6 +1842,19 @@ impl<'a> TypeChecker<'a> {
                                 ));
                             }
                         }
+                        MatchPat::Or(pats) => {
+                            self.check_or_pat(pats, &vt, arm.span)?;
+                        }
+                    }
+                    if let Some(g) = &arm.guard {
+                        let gt = self.check_expr(g, Some(&Ty::Bool))?;
+                        if gt != Ty::Bool {
+                            return Err(self.err(
+                                g.span,
+                                "E2002",
+                                format!("match guard must be 'bool', found '{}'", gt.display()),
+                            ));
+                        }
                     }
                     let _ = span;
                     for s in &arm.body.stmts {
@@ -1864,6 +1900,97 @@ impl<'a> TypeChecker<'a> {
                 ),
             )),
         }
+    }
+
+    fn check_or_pat(&mut self, pats: &[MatchPat], vt: &Ty, span: Span) -> Result<(), Diagnostic> {
+        for p in pats {
+            match p {
+                MatchPat::Wildcard => {}
+                MatchPat::Nil => {
+                    if !matches!(vt, Ty::Optional(_)) {
+                        return Err(self.err(
+                            span,
+                            "E2004",
+                            format!("match pattern 'nil' requires optional, found '{}'", vt.display()),
+                        ));
+                    }
+                }
+                MatchPat::DotEnum(variant) => {
+                    if let Ty::Named(ename) = vt {
+                        if let Some(variants) = self.enums.get(ename) {
+                            if !variants.contains(variant) {
+                                return Err(self.err(
+                                    span,
+                                    "E2001",
+                                    format!("enum '{}' has no variant '{}'", ename, variant),
+                                ));
+                            }
+                        }
+                    } else {
+                        return Err(self.err(
+                            span,
+                            "E2001",
+                            format!("match pattern '.{}' requires enum, found '{}'", variant, vt.display()),
+                        ));
+                    }
+                }
+                MatchPat::QualEnum { enum_name, variant } => {
+                    let expected = Ty::Named(enum_name.clone());
+                    if *vt != expected {
+                        return Err(self.err(
+                            span,
+                            "E2001",
+                            format!("expected '{}', found '{}'", vt.display(), expected.display()),
+                        ));
+                    }
+                    if let Some(variants) = self.enums.get(enum_name) {
+                        if !variants.contains(variant) {
+                            return Err(self.err(
+                                span,
+                                "E2001",
+                                format!("enum '{}' has no variant '{}'", enum_name, variant),
+                            ));
+                        }
+                    }
+                }
+                MatchPat::Int(n) => {
+                    if !vt.is_int() || !vt.fits_int_literal(*n) {
+                        return Err(self.err(
+                            span,
+                            "E2001",
+                            format!("integer pattern '{}' does not match '{}'", n, vt.display()),
+                        ));
+                    }
+                }
+                MatchPat::Bool(_) => {
+                    if *vt != Ty::Bool {
+                        return Err(self.err(
+                            span,
+                            "E2001",
+                            format!("bool pattern does not match '{}'", vt.display()),
+                        ));
+                    }
+                }
+                MatchPat::Char(_) => {
+                    if *vt != Ty::Char {
+                        return Err(self.err(
+                            span,
+                            "E2001",
+                            format!("char pattern does not match '{}'", vt.display()),
+                        ));
+                    }
+                }
+                MatchPat::Or(inner) => self.check_or_pat(inner, vt, span)?,
+                MatchPat::Some(_) | MatchPat::Ok(_) | MatchPat::Err(_) | MatchPat::EnumPayload { .. } => {
+                    return Err(self.err(
+                        span,
+                        "E1002",
+                        "bindings are not allowed inside OR ('|') match patterns",
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn check_expr(&mut self, expr: &Expr, expected: Option<&Ty>) -> Result<Ty, Diagnostic> {
@@ -1932,7 +2059,12 @@ impl<'a> TypeChecker<'a> {
                 if self.imported_mods.contains_key(name) {
                     return Ok(Ty::Named(format!("__mod_{}", name)));
                 }
-                if self.enums.contains_key(name) || name == "String" || name == "Vec" {
+                if self.enums.contains_key(name)
+                    || name == "String"
+                    || name == "Vec"
+                    || name == "Box"
+                    || name == "HashMap"
+                {
                     return Ok(Ty::Named(name.clone()));
                 }
                 if let Some(sig) = self.fns.get(name) {
@@ -2223,6 +2355,19 @@ impl<'a> TypeChecker<'a> {
                                 ));
                             }
                         }
+                        MatchPat::Or(pats) => {
+                            self.check_or_pat(pats, &vt, arm.span)?;
+                        }
+                    }
+                    if let Some(g) = &arm.guard {
+                        let gt = self.check_expr(g, Some(&Ty::Bool))?;
+                        if gt != Ty::Bool {
+                            return Err(self.err(
+                                g.span,
+                                "E2002",
+                                format!("match guard must be 'bool', found '{}'", gt.display()),
+                            ));
+                        }
                     }
                     let at = self.check_expr(&arm.value, result_ty.as_ref())?.resolve_default();
                     if let Some(ref rt) = result_ty {
@@ -2474,6 +2619,33 @@ impl<'a> TypeChecker<'a> {
                             "Vec.new() requires an explicit type annotation (e.g. var v: Vec<i32> = Vec.new();)",
                         ));
                     }
+                    if matches!(&base.kind, ExprKind::Ident(n) if n == "Box") && field == "new" {
+                        if args.len() != 1 {
+                            return Err(self.err(
+                                expr.span,
+                                "E2001",
+                                "Box.new() expects 1 argument",
+                            ));
+                        }
+                        let elem_exp = match expected {
+                            Some(Ty::Generic(gn, gargs)) if gn == "Box" => gargs.first(),
+                            _ => None,
+                        };
+                        let at = self.check_expr(&args[0], elem_exp)?.resolve_default();
+                        return Ok(Ty::Generic("Box".into(), vec![at]));
+                    }
+                    if matches!(&base.kind, ExprKind::Ident(n) if n == "HashMap") && field == "new" {
+                        if let Some(exp @ Ty::Generic(gn, _)) = expected {
+                            if gn == "HashMap" {
+                                return Ok(exp.clone());
+                            }
+                        }
+                        return Err(self.err(
+                            expr.span,
+                            "E2001",
+                            "HashMap.new() requires an explicit type annotation (e.g. var m: HashMap<str, i32> = HashMap.new();)",
+                        ));
+                    }
                     if let ExprKind::Ident(ename) = &base.kind {
                         if let Some(pty) = self.enum_payloads.get(&(ename.clone(), field.clone())).cloned() {
                             if args.len() != 1 {
@@ -2512,6 +2684,36 @@ impl<'a> TypeChecker<'a> {
                                     Box::new(Ty::Bool),
                                     Box::new(Ty::Named("AllocErr".into())),
                                 )),
+                                _ => Ok(Ty::Void),
+                            };
+                        }
+                        if gn == "Box" {
+                            let elem = gargs.first().cloned().unwrap_or(Ty::Void);
+                            return match field.as_str() {
+                                "get" => Ok(elem),
+                                _ => Ok(Ty::Void),
+                            };
+                        }
+                        if gn == "HashMap" {
+                            let val_ty = gargs.get(1).cloned().unwrap_or(Ty::Void);
+                            if field == "set" || field == "get" || field == "contains" || field == "remove" {
+                                if let Some(k_ty) = gargs.first() {
+                                    if let Some(a0) = args.first() {
+                                        let kt = self.check_expr(a0, Some(k_ty))?;
+                                        self.expect_assignable(k_ty, &kt, a0.span)?;
+                                    }
+                                }
+                                if field == "set" {
+                                    if let Some(a1) = args.get(1) {
+                                        let vt = self.check_expr(a1, Some(&val_ty))?;
+                                        self.expect_assignable(&val_ty, &vt, a1.span)?;
+                                    }
+                                }
+                            }
+                            return match field.as_str() {
+                                "len" | "cap" => Ok(Ty::Usize),
+                                "is_empty" | "contains" | "remove" => Ok(Ty::Bool),
+                                "get" => Ok(Ty::Optional(Box::new(val_ty))),
                                 _ => Ok(Ty::Void),
                             };
                         }

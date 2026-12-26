@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::ast::*;
 
-use super::Codegen;
+use super::{Codegen, LocalInfo};
 
 impl Codegen {
 
@@ -142,6 +142,54 @@ impl Codegen {
         s
     }
 
+    pub(super) fn emit_match_pat_simple(
+        &self,
+        pat: &MatchPat,
+        vref: Option<&TypeRef>,
+    ) -> Option<String> {
+        match pat {
+            MatchPat::Wildcard => None,
+            MatchPat::Nil => Some("!_cb_m.has".into()),
+            MatchPat::DotEnum(variant) => {
+                let raw_ename = match vref.map(|t| &t.kind) {
+                    Some(TypeKind::Named { name, .. }) => name.clone(),
+                    _ => String::new(),
+                };
+                let ename = Self::escape_ident(&raw_ename);
+                let vesc = Self::escape_ident(variant);
+                if self.payload_enums.contains(&raw_ename) {
+                    Some(format!("_cb_m._tag == {}::Tag::{}", ename, vesc))
+                } else {
+                    Some(format!("_cb_m == {}::{}", ename, vesc))
+                }
+            }
+            MatchPat::QualEnum { enum_name, variant } => {
+                let ename = Self::escape_ident(enum_name);
+                let vesc = Self::escape_ident(variant);
+                if self.payload_enums.contains(enum_name) {
+                    Some(format!("_cb_m._tag == {}::Tag::{}", ename, vesc))
+                } else {
+                    Some(format!("_cb_m == {}::{}", ename, vesc))
+                }
+            }
+            MatchPat::Int(n) => Some(format!("_cb_m == {}", n)),
+            MatchPat::Bool(b) => Some(format!("_cb_m == {}", if *b { "true" } else { "false" })),
+            MatchPat::Char(c) => Some(format!("_cb_m == '{}'", c)),
+            MatchPat::Or(pats) => {
+                let conds: Vec<String> = pats
+                    .iter()
+                    .filter_map(|p| self.emit_match_pat_simple(p, vref))
+                    .collect();
+                if conds.is_empty() {
+                    None
+                } else {
+                    Some(format!("({})", conds.join(" || ")))
+                }
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn emit_expr(&mut self, expr: &Expr, expected: Option<&TypeRef>) -> String {
         match &expr.kind {
             ExprKind::Int(v) => {
@@ -151,10 +199,13 @@ impl Codegen {
                 }) = expected
                 {
                     match name.as_str() {
-                        "i64" | "isize" => return format!("{}L", v),
-                        "u64" | "usize" => return format!("{}UL", v),
+                        "i64" | "isize" => return format!("{}LL", v),
+                        "u64" | "usize" => return format!("{}ULL", v),
                         _ => {}
                     }
+                }
+                if *v > i64::MAX as i128 {
+                    return format!("{}ULL", v);
                 }
                 format!("{}", v)
             }
@@ -361,6 +412,50 @@ impl Codegen {
                         MatchPat::Int(n) => (Some(format!("_cb_m == {}", n)), None),
                         MatchPat::Bool(b) => (Some(format!("_cb_m == {}", if *b { "true" } else { "false" })), None),
                         MatchPat::Char(c) => (Some(format!("_cb_m == '{}'", c)), None),
+                        MatchPat::Or(pats) => {
+                            let conds: Vec<String> = pats
+                                .iter()
+                                .filter_map(|p| self.emit_match_pat_simple(p, vref.as_ref()))
+                                .collect();
+                            if conds.is_empty() {
+                                (None, None)
+                            } else {
+                                (Some(format!("({})", conds.join(" || "))), None)
+                            }
+                        }
+                    };
+                    let cond_opt = if let Some(g) = &arm.guard {
+                        let g_expr = if let Some((bname, field, iref)) = &bind_opt {
+                            let icpp = iref
+                                .as_ref()
+                                .map(|t| self.emit_type(t))
+                                .unwrap_or_else(|| "auto".into());
+                            self.locals.push(HashMap::new());
+                            self.locals.last_mut().unwrap().insert(
+                                bname.clone(),
+                                LocalInfo {
+                                    cpp_ty: icpp.clone(),
+                                    ty_ref: iref.clone(),
+                                },
+                            );
+                            let gs = self.emit_expr(g, None);
+                            self.locals.pop();
+                            format!(
+                                "[&](const {}& {}) {{ return ({}); }}({})",
+                                icpp,
+                                Self::escape_ident(bname),
+                                gs,
+                                field
+                            )
+                        } else {
+                            format!("({})", self.emit_expr(g, None))
+                        };
+                        match cond_opt {
+                            Some(c) => Some(format!("({}) && {}", c, g_expr)),
+                            None => Some(g_expr),
+                        }
+                    } else {
+                        cond_opt
                     };
                     match cond_opt {
                         Some(cond) => out.push_str(&format!("{} ({}) {{ ", kw, cond)),
@@ -668,6 +763,28 @@ impl Codegen {
                             .map(|t| self.emit_type(t))
                             .unwrap_or_else(|| "Vec<int>".into());
                         return format!("{}()", vty);
+                    }
+                    if matches!(&base.kind, ExprKind::Ident(n) if n == "Box") && field == "new" {
+                        let elem_exp = expected.and_then(|t| match &t.kind {
+                            TypeKind::Named { name, args } if name == "Box" => args.first(),
+                            _ => None,
+                        });
+                        let (acpp, _) = args
+                            .first()
+                            .map(|a| self.infer_cpp_type(a))
+                            .unwrap_or_else(|| ("int".into(), None));
+                        let elem_cpp = elem_exp.map(|t| self.emit_type(t)).unwrap_or(acpp);
+                        let arg_s = args
+                            .first()
+                            .map(|a| self.emit_expr(a, elem_exp))
+                            .unwrap_or_default();
+                        return format!("Box<{}>({})", elem_cpp, arg_s);
+                    }
+                    if matches!(&base.kind, ExprKind::Ident(n) if n == "HashMap") && field == "new" {
+                        let mty = expected
+                            .map(|t| self.emit_type(t))
+                            .unwrap_or_else(|| "HashMap<int, int>".into());
+                        return format!("{}()", mty);
                     }
                 }
                 let mut c = self.emit_expr(callee, None);

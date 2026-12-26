@@ -944,7 +944,13 @@ impl<'a> OwnershipChecker<'a> {
                         MatchPat::Some(n) | MatchPat::Ok(n) | MatchPat::Err(n) => {
                             self.scopes.last_mut().unwrap().insert(n.clone(), BindState::Shared);
                         }
+                        MatchPat::EnumPayload { binding, .. } if binding != "_" => {
+                            self.scopes.last_mut().unwrap().insert(binding.clone(), BindState::Shared);
+                        }
                         _ => {}
+                    }
+                    if let Some(g) = &arm.guard {
+                        self.check_expr(g)?;
                     }
                     self.check_stmts(&arm.body.stmts)?;
                     self.pop_scope();
@@ -1211,7 +1217,13 @@ impl<'a> OwnershipChecker<'a> {
                         MatchPat::Some(n) | MatchPat::Ok(n) | MatchPat::Err(n) => {
                             self.scopes.last_mut().unwrap().insert(n.clone(), BindState::Shared);
                         }
+                        MatchPat::EnumPayload { binding, .. } if binding != "_" => {
+                            self.scopes.last_mut().unwrap().insert(binding.clone(), BindState::Shared);
+                        }
                         _ => {}
+                    }
+                    if let Some(g) = &arm.guard {
+                        self.check_expr(g)?;
                     }
                     self.check_expr(&arm.value)?;
                     self.pop_scope();

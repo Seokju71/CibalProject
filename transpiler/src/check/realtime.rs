@@ -119,7 +119,7 @@ impl<'a> RealtimeChecker<'a> {
     fn type_owns_heap(&self, tr: &TypeRef) -> bool {
         match &tr.kind {
             TypeKind::Named { name, args } => {
-                if name == "String" || name == "Vec" {
+                if name == "String" || name == "Vec" || name == "Box" || name == "HashMap" {
                     return true;
                 }
                 if self.heap_structs.contains(name) {
@@ -144,7 +144,7 @@ impl<'a> RealtimeChecker<'a> {
                         if ty_name == "String" && (field == "from" || field == "try_from") {
                             return true;
                         }
-                        if ty_name == "Vec" && field == "new" {
+                        if (ty_name == "Vec" || ty_name == "Box" || ty_name == "HashMap") && field == "new" {
                             return true;
                         }
                     }
@@ -575,7 +575,7 @@ impl<'a> RealtimeChecker<'a> {
             ExprKind::Field { base, field } => {
                 if let ExprKind::Ident(ty_name) = &base.kind {
                     if (ty_name == "String" && (field == "from" || field == "try_from"))
-                        || (ty_name == "Vec" && field == "new")
+                        || ((ty_name == "Vec" || ty_name == "Box" || ty_name == "HashMap") && field == "new")
                     {
                         return Err(self.err(
                             span,

@@ -168,8 +168,8 @@ code --install-extension vscode-cibal/cibal-0.11.0.vsix --force
 
 ## 현재 상태 및 알려진 한계
 
-- Linux 환경에서 `cargo test` **58/58 통과**, `bin/cibal` 릴리스 빌드 및 `lib/core/` 16모듈·`realtime_demo` / `audio_callback_demo` / `gui_demo` 검증 완료
+- Linux 환경에서 `cargo test` **59/59 통과**, `bin/cibal` 릴리스 빌드 및 `lib/core/` 16모듈·`realtime_demo` / `audio_callback_demo` / `gui_demo` 검증 완료
 - Windows·macOS 실제 GitHub Actions 러너 실행: `.github/workflows/ci.yml` 구성 완료, 실환경 실행은 **미검증**
 - `cibal lsp`는 단일 파일 top-level 심볼 기준 (모듈 간 심볼 해석 미지원)
 - CLAP 오디오 플러그인 바인딩은 SDK 미설치로 미구현
-- `core.map`/`core.set`는 고정 타입 전용이며, 제네릭 `HashMap<K, V>`·`Box<T>`·`u64` 풀 범위 리터럴(`> i64::MAX`)은 추후 과제
+- **v2.5 해결 완료**: `u64` 풀 범위 리터럴(`> i64::MAX`), `match` OR 패턴/가드, 무STL `Box<T>`, 제네릭 `HashMap<K, V>` *(튜플/구조체/중첩 패턴 매칭 및 완전성 검사는 추후 과제)*

@@ -46,6 +46,8 @@ pub struct Codegen {
     uses_str_ops: bool,
     uses_string: bool,
     uses_vec: bool,
+    uses_box: bool,
+    uses_hashmap: bool,
     uses_span: bool,
     uses_tuple: bool,
     uses_stdio: bool,
@@ -97,6 +99,8 @@ impl Codegen {
             uses_str_ops: false,
             uses_string: false,
             uses_vec: false,
+            uses_box: false,
+            uses_hashmap: false,
             uses_span: false,
             uses_tuple: false,
             uses_stdio: false,
@@ -273,6 +277,18 @@ impl Codegen {
                         self.uses_string = true;
                         self.uses_optional = true;
                         self.uses_result = true;
+                        self.uses_int = true;
+                    }
+                    "Box" => {
+                        self.uses_box = true;
+                        self.uses_string = true;
+                        self.uses_int = true;
+                    }
+                    "HashMap" => {
+                        self.uses_hashmap = true;
+                        self.uses_string = true;
+                        self.uses_str_ops = true;
+                        self.uses_optional = true;
                         self.uses_int = true;
                     }
                     "Span" => {
@@ -862,7 +878,7 @@ impl Codegen {
                  inline bool cb_str_eq(const char* a, const char* b) { return a == b || (a && b && strcmp(a, b) == 0); }\n#endif\n",
             );
         }
-        if self.uses_string || self.uses_vec || self.uses_realtime {
+        if self.uses_string || self.uses_vec || self.uses_box || self.uses_hashmap || self.uses_realtime {
             h.push_str("\n#ifndef CB_RT_GUARD\n#define CB_RT_GUARD\n");
             h.push_str(
                 "#ifndef NDEBUG\n\
@@ -1080,6 +1096,204 @@ impl Codegen {
                          Optional<T> out(static_cast<T&&>(ptr[len_val]));\n\
                          ptr[len_val].~T();\n\
                          return out;\n\
+                     }\n\
+                 };\n#endif\n",
+            );
+        }
+        if self.uses_box {
+            h.push_str(
+                "\n#ifndef CB_RT_BOX\n#define CB_RT_BOX\n\
+                 template<typename T>\n\
+                 struct Box {\n\
+                     T* ptr;\n\
+                     explicit Box(const T& v) : ptr(nullptr) {\n\
+                         cb_rt_check_alloc(\"Box::new\");\n\
+                         ptr = static_cast<T*>(malloc(sizeof(T)));\n\
+                         if (!ptr) { cb_oom(sizeof(T)); }\n\
+                         ::new (ptr) T(v);\n\
+                     }\n\
+                     explicit Box(T&& v) : ptr(nullptr) {\n\
+                         cb_rt_check_alloc(\"Box::new\");\n\
+                         ptr = static_cast<T*>(malloc(sizeof(T)));\n\
+                         if (!ptr) { cb_oom(sizeof(T)); }\n\
+                         ::new (ptr) T(static_cast<T&&>(v));\n\
+                     }\n\
+                     Box(const Box&) = delete;\n\
+                     Box& operator=(const Box&) = delete;\n\
+                     Box(Box&& o) : ptr(o.ptr) { o.ptr = nullptr; }\n\
+                     Box& operator=(Box&& o) {\n\
+                         if (this != &o) {\n\
+                             if (ptr) { ptr->~T(); free(ptr); }\n\
+                             ptr = o.ptr;\n\
+                             o.ptr = nullptr;\n\
+                         }\n\
+                         return *this;\n\
+                     }\n\
+                     ~Box() {\n\
+                         if (ptr) { ptr->~T(); free(ptr); }\n\
+                     }\n\
+                     T& get() { return *ptr; }\n\
+                     const T& get() const { return *ptr; }\n\
+                 };\n#endif\n",
+            );
+        }
+        if self.uses_hashmap {
+            h.push_str(
+                "\n#ifndef CB_RT_HASHMAP\n#define CB_RT_HASHMAP\n\
+                 inline uint64_t cb_hash_mix(uint64_t x) {\n\
+                     x ^= x >> 30;\n\
+                     x *= 0xBF58476D1CE4E5B9ULL;\n\
+                     x ^= x >> 27;\n\
+                     x *= 0x94D049BB133111EBULL;\n\
+                     x ^= x >> 31;\n\
+                     return x;\n\
+                 }\n\
+                 inline uint64_t cb_hash_bytes(const char* s) {\n\
+                     uint64_t h = 0xCBF29CE484222325ULL;\n\
+                     if (!s) { return h; }\n\
+                     while (*s) { h ^= static_cast<unsigned char>(*s++); h *= 0x100000001B3ULL; }\n\
+                     return h;\n\
+                 }\n\
+                 template<typename K>\n\
+                 inline uint64_t cb_hash_key(const K& k) { return cb_hash_mix(static_cast<uint64_t>(k)); }\n\
+                 inline uint64_t cb_hash_key(const char* const& k) { return cb_hash_bytes(k); }\n\
+                 inline uint64_t cb_hash_key(const String& k) { return cb_hash_bytes(k.as_str()); }\n\
+                 template<typename K>\n\
+                 inline bool cb_eq_key(const K& a, const K& b) { return a == b; }\n\
+                 inline bool cb_eq_key(const char* const& a, const char* const& b) { return cb_str_eq(a, b); }\n\
+                 inline bool cb_eq_key(const String& a, const String& b) { return cb_str_eq(a.as_str(), b.as_str()); }\n\
+                 template<typename K, typename V>\n\
+                 struct HashMap {\n\
+                     K* keys;\n\
+                     V* vals;\n\
+                     unsigned char* states;\n\
+                     unsigned long len_val;\n\
+                     unsigned long used_val;\n\
+                     unsigned long cap_val;\n\
+                     HashMap() : keys(nullptr), vals(nullptr), states(nullptr), len_val(0UL), used_val(0UL), cap_val(0UL) {}\n\
+                     HashMap(const HashMap&) = delete;\n\
+                     HashMap& operator=(const HashMap&) = delete;\n\
+                     HashMap(HashMap&& o) : keys(o.keys), vals(o.vals), states(o.states), len_val(o.len_val), used_val(o.used_val), cap_val(o.cap_val) {\n\
+                         o.keys = nullptr; o.vals = nullptr; o.states = nullptr;\n\
+                         o.len_val = 0UL; o.used_val = 0UL; o.cap_val = 0UL;\n\
+                     }\n\
+                     HashMap& operator=(HashMap&& o) {\n\
+                         if (this != &o) {\n\
+                             destroy_all();\n\
+                             keys = o.keys; vals = o.vals; states = o.states;\n\
+                             len_val = o.len_val; used_val = o.used_val; cap_val = o.cap_val;\n\
+                             o.keys = nullptr; o.vals = nullptr; o.states = nullptr;\n\
+                             o.len_val = 0UL; o.used_val = 0UL; o.cap_val = 0UL;\n\
+                         }\n\
+                         return *this;\n\
+                     }\n\
+                     void destroy_all() {\n\
+                         for (unsigned long i = 0UL; i < cap_val; ++i) {\n\
+                             if (states[i] == 1) { keys[i].~K(); vals[i].~V(); }\n\
+                         }\n\
+                         if (keys) { free(keys); }\n\
+                         if (vals) { free(vals); }\n\
+                         if (states) { free(states); }\n\
+                         keys = nullptr; vals = nullptr; states = nullptr;\n\
+                         len_val = 0UL; used_val = 0UL; cap_val = 0UL;\n\
+                     }\n\
+                     ~HashMap() { destroy_all(); }\n\
+                     unsigned long len() const { return len_val; }\n\
+                     unsigned long cap() const { return cap_val; }\n\
+                     bool is_empty() const { return len_val == 0UL; }\n\
+                     void clear() {\n\
+                         for (unsigned long i = 0UL; i < cap_val; ++i) {\n\
+                             if (states[i] == 1) { keys[i].~K(); vals[i].~V(); }\n\
+                             states[i] = 0;\n\
+                         }\n\
+                         len_val = 0UL; used_val = 0UL;\n\
+                     }\n\
+                     void grow(unsigned long new_cap) {\n\
+                         cb_rt_check_alloc(\"HashMap::grow\");\n\
+                         K* nk = static_cast<K*>(malloc(new_cap * sizeof(K)));\n\
+                         V* nv = static_cast<V*>(malloc(new_cap * sizeof(V)));\n\
+                         unsigned char* ns = static_cast<unsigned char*>(malloc(new_cap));\n\
+                         if (!nk || !nv || !ns) { cb_oom(new_cap * (sizeof(K) + sizeof(V) + 1UL)); }\n\
+                         for (unsigned long i = 0UL; i < new_cap; ++i) { ns[i] = 0; }\n\
+                         for (unsigned long i = 0UL; i < cap_val; ++i) {\n\
+                             if (states[i] == 1) {\n\
+                                 unsigned long start = static_cast<unsigned long>(cb_hash_key(keys[i]) % new_cap);\n\
+                                 for (unsigned long step = 0UL; step < new_cap; ++step) {\n\
+                                     unsigned long idx = (start + step) % new_cap;\n\
+                                     if (ns[idx] == 0) {\n\
+                                         ::new (&nk[idx]) K(static_cast<K&&>(keys[i]));\n\
+                                         ::new (&nv[idx]) V(static_cast<V&&>(vals[i]));\n\
+                                         ns[idx] = 1;\n\
+                                         break;\n\
+                                     }\n\
+                                 }\n\
+                                 keys[i].~K(); vals[i].~V();\n\
+                             }\n\
+                         }\n\
+                         if (keys) { free(keys); }\n\
+                         if (vals) { free(vals); }\n\
+                         if (states) { free(states); }\n\
+                         keys = nk; vals = nv; states = ns;\n\
+                         cap_val = new_cap; used_val = len_val;\n\
+                     }\n\
+                     void set(const K& k, const V& v) {\n\
+                         if (cap_val == 0UL || (used_val + 1UL) * 10UL >= cap_val * 7UL) {\n\
+                             grow(cap_val ? cap_val * 2UL : 16UL);\n\
+                         }\n\
+                         unsigned long start = static_cast<unsigned long>(cb_hash_key(k) % cap_val);\n\
+                         long first_tomb = -1;\n\
+                         for (unsigned long step = 0UL; step < cap_val; ++step) {\n\
+                             unsigned long idx = (start + step) % cap_val;\n\
+                             if (states[idx] == 0) {\n\
+                                 unsigned long target = (first_tomb >= 0) ? static_cast<unsigned long>(first_tomb) : idx;\n\
+                                 if (states[target] == 0) { used_val += 1UL; }\n\
+                                 ::new (&keys[target]) K(k);\n\
+                                 ::new (&vals[target]) V(v);\n\
+                                 states[target] = 1;\n\
+                                 len_val += 1UL;\n\
+                                 return;\n\
+                             }\n\
+                             if (states[idx] == 1 && cb_eq_key(keys[idx], k)) {\n\
+                                 vals[idx] = v;\n\
+                                 return;\n\
+                             }\n\
+                             if (states[idx] == 2 && first_tomb < 0) { first_tomb = static_cast<long>(idx); }\n\
+                         }\n\
+                     }\n\
+                     Optional<V> get(const K& k) const {\n\
+                         if (cap_val == 0UL) { return Optional<V>(); }\n\
+                         unsigned long start = static_cast<unsigned long>(cb_hash_key(k) % cap_val);\n\
+                         for (unsigned long step = 0UL; step < cap_val; ++step) {\n\
+                             unsigned long idx = (start + step) % cap_val;\n\
+                             if (states[idx] == 0) { return Optional<V>(); }\n\
+                             if (states[idx] == 1 && cb_eq_key(keys[idx], k)) { return Optional<V>(vals[idx]); }\n\
+                         }\n\
+                         return Optional<V>();\n\
+                     }\n\
+                     bool contains(const K& k) const {\n\
+                         if (cap_val == 0UL) { return false; }\n\
+                         unsigned long start = static_cast<unsigned long>(cb_hash_key(k) % cap_val);\n\
+                         for (unsigned long step = 0UL; step < cap_val; ++step) {\n\
+                             unsigned long idx = (start + step) % cap_val;\n\
+                             if (states[idx] == 0) { return false; }\n\
+                             if (states[idx] == 1 && cb_eq_key(keys[idx], k)) { return true; }\n\
+                         }\n\
+                         return false;\n\
+                     }\n\
+                     bool remove(const K& k) {\n\
+                         if (cap_val == 0UL) { return false; }\n\
+                         unsigned long start = static_cast<unsigned long>(cb_hash_key(k) % cap_val);\n\
+                         for (unsigned long step = 0UL; step < cap_val; ++step) {\n\
+                             unsigned long idx = (start + step) % cap_val;\n\
+                             if (states[idx] == 0) { return false; }\n\
+                             if (states[idx] == 1 && cb_eq_key(keys[idx], k)) {\n\
+                                 keys[idx].~K(); vals[idx].~V();\n\
+                                 states[idx] = 2;\n\
+                                 len_val -= 1UL;\n\
+                                 return true;\n\
+                             }\n\
+                         }\n\
+                         return false;\n\
                      }\n\
                  };\n#endif\n",
             );
@@ -2380,5 +2594,108 @@ fn main() -> i32 {
             .expect("shadow_bin failed to run");
         let _ = std::fs::remove_dir_all(&dir);
         assert!(run.success(), "shadow_bin exited with {:?}", run.code());
+    }
+
+    #[test]
+    fn v25_u64_or_guard_box_hashmap() {
+        let src = r#"
+enum Color { Red, Green, Blue }
+
+fn classify(n: i32) -> i32 {
+    let r = match n {
+        1 | 2 | 3 => 10,
+        _ if n > 100 => 20,
+        _ => 30,
+    };
+    return r;
+}
+
+fn check_opt_guard(o: i32?) -> i32 {
+    match o {
+        some v if v > 10 => { return v; }
+        some _ => { return -1; }
+        nil => { return 0; }
+    }
+    return -2;
+}
+
+fn main() -> i32 {
+    // 1. Full-range u64 literals (> i64::MAX)
+    let seed: u64 = 0x9E3779B97F4A7C15;
+    let fnv: u64 = 0xCBF29CE484222325;
+    if seed == 0 || fnv == 0 { return 1; }
+
+    // 2. OR patterns + match guards (expr & stmt)
+    if classify(2) != 10 { return 2; }
+    if classify(150) != 20 { return 3; }
+    if classify(50) != 30 { return 4; }
+    if check_opt_guard(some 25) != 25 { return 5; }
+    if check_opt_guard(some 3) != -1 { return 6; }
+    if check_opt_guard(nil) != 0 { return 7; }
+    let c: Color = .Blue;
+    let is_rb = match c {
+        .Red | .Blue => true,
+        .Green => false,
+    };
+    if !is_rb { return 8; }
+
+    // 3. STL-free Box<T>
+    var b: Box<i32> = Box.new(42);
+    if b.get() != 42 { return 9; }
+    var b2 = mov b;
+    if b2.get() != 42 { return 10; }
+    var bs: Box<String> = Box.new(String.from("boxed"));
+    if bs.get().as_str() != "boxed" { return 11; }
+
+    // 4. Generic HashMap<K, V> (str and i32 keys + rehash)
+    var m: HashMap<str, i32> = HashMap.new();
+    m.set("alpha", 10);
+    m.set("beta", 20);
+    m.set("alpha", 99);
+    if m.len() != 2 { return 12; }
+    if (m.get("alpha") orelse 0) != 99 { return 13; }
+    if !m.remove("beta") { return 14; }
+    if m.contains("beta") { return 15; }
+
+    var im: HashMap<i32, i64> = HashMap.new();
+    for i in 0..32 {
+        im.set(i, (i as i64) * 10);
+    }
+    if im.len() != 32 { return 16; }
+    if (im.get(31) orelse -1) != 310 { return 17; }
+    return 0;
+}
+"#;
+        let t = Lexer::new("v25.cib", src).tokenize().unwrap();
+        let p = Parser::new("v25.cib", src, t).parse_program().unwrap();
+        TypeChecker::new("v25.cib").check_program(&p).unwrap();
+        OwnershipChecker::new("v25.cib").check_program(&p).unwrap();
+        OptionalChecker::new("v25.cib").check_program(&p).unwrap();
+        let gen = Codegen::new("v25").generate(&p);
+        let dir = std::env::temp_dir().join("cibal_v25_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let h_path = dir.join("v25.h");
+        let cpp_path = dir.join("v25.cpp");
+        let bin_path = dir.join("v25_bin");
+        std::fs::write(&h_path, gen.header).unwrap();
+        std::fs::write(&cpp_path, gen.source).unwrap();
+        let status = std::process::Command::new("clang++")
+            .args([
+                "-std=c++11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                cpp_path.to_str().unwrap(),
+                "-o",
+                bin_path.to_str().unwrap(),
+            ])
+            .status()
+            .expect("clang++ failed to spawn");
+        assert!(status.success(), "clang++ -Wall -Wextra -Werror failed");
+        let run = std::process::Command::new(&bin_path)
+            .status()
+            .expect("v25_bin failed to run");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(run.success(), "v25_bin exited with {:?}", run.code());
     }
 }

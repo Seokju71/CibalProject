@@ -14,8 +14,8 @@ fn str_eq(a: str, b: str) -> bool {
 }
 
 fn hash_str(s: str) -> u64 {
-    // FNV-1a 64-bit hash (constants kept <= i64::MAX for lexer literal range)
-    var h: u64 = 0x100000001B3;
+    // Standard FNV-1a 64-bit hash
+    var h: u64 = 0xCBF29CE484222325;
     let n = s.len() as i32;
     for i in 0..n {
         h ^= s[i] as u64;
@@ -25,12 +25,12 @@ fn hash_str(s: str) -> u64 {
 }
 
 fn hash_i64(k: i64) -> u64 {
-    // SplitMix-style avalanche
+    // Standard SplitMix64 avalanche
     var x = k as u64;
     x ^= x >> 30;
-    x *= 0xBF58476D1CE4E5B;
+    x *= 0xBF58476D1CE4E5B9;
     x ^= x >> 27;
-    x *= 0x94D049BB133111E;
+    x *= 0x94D049BB133111EB;
     x ^= x >> 31;
     return x;
 }

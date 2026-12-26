@@ -1,9 +1,9 @@
 // core.rand — Pure Cibal @realtime deterministic PRNG (xorshift64, zero @raw, zero heap alloc)
 
-const DEFAULT_SEED: u64 = 0x7F4A7C159E3779B9;
+const DEFAULT_SEED: u64 = 0x9E3779B97F4A7C15;
 
 pub @copy struct Rng {
-    state: u64 = 0x7F4A7C159E3779B9;
+    state: u64 = 0x9E3779B97F4A7C15;
 }
 
 @realtime pub fn rng_new(seed: u64) -> Rng {

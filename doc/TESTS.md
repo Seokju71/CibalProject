@@ -97,9 +97,9 @@
 
 > 참고: 금지 예시 중 실제로 컴파일이 거부되지 않는 항목은 규칙이 아니라 권고로 분류한다.
 
-## 5. v2.2~v2.4 추가 단위 테스트 및 데모 검증
+## 5. v2.2~v2.5 추가 단위 테스트 및 데모 검증
 
-- `cargo test` 총 **58/58 통과** (기존 49 + v2.2 5 + v2.4 4):
+- `cargo test` 총 **59/59 통과** (기존 49 + v2.2 5 + v2.4 4 + v2.5 1):
   - `check::ownership::tests::rejects_span_invalidation_e3008` (`push`/`try_push`/`clear`/`pop`/`mov`/`slice_push` 거부 + 스코프 종료 후 허용)
   - `check::ownership::tests::rejects_span_escape_lifetime_e3008` (`struct` 직접/옵셔널/배열 필드, 지역 `Vec`/`[N]T`/슬라이스/값 소유 매개변수 반환, 내부→외부 스코프 대입 거부 + 유효 반환/동일 스코프 재대입 허용)
   - `check::ownership::tests::rejects_enum_span_and_interproc_borrow_chain_e3008` (`enum` 페이로드 `Span`, `get_view`/`outer_view`/`id_span`/다중 인자 `pick` 체인 거부 + 스코프 종료 후 허용)
@@ -107,6 +107,7 @@
   - `check::ownership::tests::rejects_impl_method_and_imported_span_invalidation_e3008` (`impl` 메서드 `self`/인자 `Span` 체인 및 `set_imported_span_ret_params` 모듈 경계 `E3008`)
   - `codegen::tests::v23_combinatorial_edge_cases_and_let_moveonly_return_e3007` (`let` 이동 전용 `return` `E3007`, 중첩 이동 전용 `struct`+`Vec<String>`+`Optional`/`Result`+상속 역순 소멸+`match`+`defer`를 `clang++ -std=c++11 -Wall -Wextra -Werror` 컴파일·실행)
   - `codegen::tests::v23_impl_calls_same_name_free_fn` (`impl` 메서드 내 동명 자유 함수 `::fn` 호출을 `clang++ -std=c++11 -Wall -Wextra -Werror` 컴파일·실행)
+  - `codegen::tests::v25_u64_or_guard_box_hashmap` (`u64` 풀 범위 리터럴, OR 패턴·매치 가드, 무STL `Box<T>`, 제네릭 `HashMap<K, V>`를 `clang++ -std=c++11 -Wall -Wextra -Werror` 컴파일·실행)
   - `lsp::tests::lsp_json_roundtrip_and_diagnostics` (JSON 파싱, 실시간 진단 `E3008`, 심볼/단어 조회)
   - `pkg::tests::parses_manifest_and_dependencies` (`cibal.toml` `[package]`·`[dependencies]` 파싱)
 - 통합 데모 및 코어 검증:

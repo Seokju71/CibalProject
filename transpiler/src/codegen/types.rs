@@ -412,6 +412,29 @@ impl Codegen {
                                 _ => return ("void".into(), None),
                             }
                         }
+                        if name == "Box" {
+                            if field == "get" {
+                                if let Some(el) = args.first() {
+                                    return (self.emit_type(el), Some(el.clone()));
+                                }
+                            }
+                            return ("void".into(), None);
+                        }
+                        if name == "HashMap" {
+                            match field.as_str() {
+                                "len" | "cap" => return prim("usize"),
+                                "is_empty" | "contains" | "remove" => return prim("bool"),
+                                "get" => {
+                                    if let Some(vt) = args.get(1) {
+                                        let mut tr = vt.clone();
+                                        tr.optional = true;
+                                        return (self.emit_type(&tr), Some(tr));
+                                    }
+                                    return ("Optional<int>".into(), None);
+                                }
+                                _ => return ("void".into(), None),
+                            }
+                        }
                         if name == "Span" {
                             let elem = args.first().cloned();
                             match field.as_str() {

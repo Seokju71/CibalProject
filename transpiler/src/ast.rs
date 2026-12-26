@@ -253,15 +253,17 @@ pub enum MatchPat {
         variant: String,
         binding: String,
     },
-    Int(i64),
+    Int(i128),
     Bool(bool),
     Char(char),
+    Or(Vec<MatchPat>),
 }
 
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
     pub pat: MatchPat,
+    pub guard: Option<Expr>,
     pub body: Block,
     pub span: Span,
 }
@@ -422,6 +424,7 @@ pub struct Expr {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchExprArm {
     pub pat: MatchPat,
+    pub guard: Option<Expr>,
     pub value: Expr,
     pub span: Span,
 }
@@ -436,7 +439,7 @@ pub enum InterpPart {
 #[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
-    Int(i64),
+    Int(i128),
     Float(f64),
     Char(char),
     Str(String),
