@@ -23,7 +23,24 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run transpiler unit & integration tests
+      - name: Setup MinGW-w64 C++11 toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+          path-type: inherit
+
+      - name: Run transpiler unit & integration tests (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: cargo test --manifest-path transpiler/Cargo.toml
+
+      - name: Run transpiler unit & integration tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CXX: g++
         run: cargo test --manifest-path transpiler/Cargo.toml
 
       - name: Build release binary (Linux / macOS)
@@ -64,7 +81,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:TEMP\cibal_core_ci" | Out-Null
-          $cxx = if (Get-Command clang++ -ErrorAction SilentlyContinue) { "clang++" } else { "g++" }
+          $cxx = if (Get-Command g++ -ErrorAction SilentlyContinue) { "g++" } else { "clang++" }
           foreach ($mod in @("fs","path","proc","time","thread","atomic","ringbuf","arena","dsp","math","rand","io","strutil","map","set")) {
             .\bin\cibal.exe check "lib\core\$mod.cib"
             .\bin\cibal.exe build "lib\core\$mod.cib"

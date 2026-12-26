@@ -1669,7 +1669,7 @@ mod tests {
         std::fs::write(&h_path, &gen.header).unwrap();
         std::fs::write(&cpp_path, &gen.source).unwrap();
 
-        let status = std::process::Command::new("clang++")
+        let status = std::process::Command::new(test_cxx())
             .args(["-std=c++11", "-c"])
             .arg(&cpp_path)
             .arg("-o")
@@ -1684,6 +1684,10 @@ mod tests {
             gen.header,
             gen.source
         );
+    }
+
+    fn test_cxx() -> String {
+        std::env::var("CXX").unwrap_or_else(|_| "clang++".to_string())
     }
 
     #[test]
@@ -1742,7 +1746,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("new_features.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("new_features.cpp"), &gen.source).unwrap();
 
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11", "-c"])
             .arg(tmp.join("new_features.cpp"))
             .arg("-o")
@@ -1824,7 +1828,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_1.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_1");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11"])
             .arg(tmp.join("v04_1.cpp"))
             .arg("-o")
@@ -1891,7 +1895,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_2.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_2");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11"])
             .arg(tmp.join("v04_2.cpp"))
             .arg("-o")
@@ -1988,7 +1992,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v04_3.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v04_3");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11"])
             .arg(tmp.join("v04_3.cpp"))
             .arg("-o")
@@ -2080,7 +2084,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v05.cpp"), &gen.source).unwrap();
 
         let bin = tmp.join("v05");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11"])
             .arg(tmp.join("v05.cpp"))
             .arg("-o")
@@ -2147,7 +2151,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v08.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v08.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v08");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11"])
             .arg(tmp.join("v08.cpp"))
             .arg("-o")
@@ -2206,7 +2210,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("sfx.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("sfx.cpp"), &gen.source).unwrap();
         let bin = tmp.join("sfx");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11", "-Wall", "-Wextra"])
             .arg(tmp.join("sfx.cpp"))
             .arg("-o")
@@ -2266,7 +2270,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v09.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v09.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v09");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11", "-Wall", "-Wextra"])
             .arg(tmp.join("v09.cpp"))
             .arg("-o")
@@ -2338,7 +2342,7 @@ fn main() -> i32 {
         std::fs::write(tmp.join("v11.h"), &gen.header).unwrap();
         std::fs::write(tmp.join("v11.cpp"), &gen.source).unwrap();
         let bin = tmp.join("v11");
-        let out = std::process::Command::new("clang++")
+        let out = std::process::Command::new(test_cxx())
             .args(["-std=c++11", "-Wall", "-Wextra"])
             .arg(tmp.join("v11.cpp"))
             .arg("-o")
@@ -2526,7 +2530,7 @@ fn main() -> i32 {
         let bin_path = dir.join("edge_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new("clang++")
+        let status = std::process::Command::new(test_cxx())
             .args([
                 "-std=c++11",
                 "-Wall",
@@ -2582,7 +2586,7 @@ fn main() -> i32 {
         let bin_path = dir.join("shadow_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new("clang++")
+        let status = std::process::Command::new(test_cxx())
             .args([
                 "-std=c++11",
                 "-Wall",
@@ -2685,7 +2689,7 @@ fn main() -> i32 {
         let bin_path = dir.join("v25_bin");
         std::fs::write(&h_path, gen.header).unwrap();
         std::fs::write(&cpp_path, gen.source).unwrap();
-        let status = std::process::Command::new("clang++")
+        let status = std::process::Command::new(test_cxx())
             .args([
                 "-std=c++11",
                 "-Wall",
