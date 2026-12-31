@@ -1307,6 +1307,30 @@ impl Codegen {
             }
         }
 
+        // If any function in this module is emitted in the header (inline / generic),
+        // place @header includes in the header so inline bodies can call extern C APIs.
+        let has_hdr_fn = prog.items.iter().any(|raw_item| {
+            let item = match raw_item {
+                Item::Cfg { item, .. } => item.as_ref(),
+                other => other,
+            };
+            match item {
+                Item::Fn(f) => f.is_inline || !f.type_params.is_empty(),
+                Item::Impl(im) => im
+                    .methods
+                    .iter()
+                    .any(|m| m.is_inline || !m.type_params.is_empty()),
+                _ => false,
+            }
+        });
+        if has_hdr_fn {
+            for item in &prog.items {
+                if let Item::Header { path, .. } = item {
+                    h.push_str(&format!("#include <{}>\n", path));
+                }
+            }
+        }
+
         if let Some(ns) = self.wrap_namespace.clone() {
             h.push_str(&format!("\nnamespace {} {{\n", Self::escape_ident(&ns)));
         }
@@ -1439,8 +1463,10 @@ impl Codegen {
             if let Item::Link { lib, .. } = item {
                 cpp.push_str(&format!("\n// @link(\"{}\")\n", lib));
             }
-            if let Item::Header { path, .. } = item {
-                cpp.push_str(&format!("#include <{}>\n", path));
+            if !has_hdr_fn {
+                if let Item::Header { path, .. } = item {
+                    cpp.push_str(&format!("#include <{}>\n", path));
+                }
             }
             if let Item::Raw(raw) = item {
                 let inner = raw
@@ -1486,8 +1512,10 @@ impl Codegen {
                         h.push_str("    CB_RTGuard _cb_rt_guard;\n");
                     }
                     self.push_fn_locals(f);
+                    self.current_ret = f.ret_ty.clone();
                     h.push_str(&self.emit_stmts(&f.body.stmts, 1));
                     self.locals.clear();
+                    self.current_ret = None;
                     h.push_str("}\n");
                 } else {
                     h.push_str(&format!("{};\n", sig));

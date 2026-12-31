@@ -805,7 +805,7 @@ fn main() {
     if is_msvc {
         compile_cmd.args(["/nologo", "/std:c++14", "/EHsc"]);
         if is_release {
-            compile_cmd.args(["/O2", "/DNDEBUG"]);
+            compile_cmd.args(["/O2", "/GL", "/DNDEBUG"]);
         } else {
             compile_cmd.arg("/Zi");
         }
@@ -821,7 +821,7 @@ fn main() {
     } else {
         compile_cmd.args(["-std=c++11"]);
         if is_release {
-            compile_cmd.args(["-O2", "-DNDEBUG"]);
+            compile_cmd.args(["-O2", "-flto", "-DNDEBUG"]);
         } else {
             compile_cmd.arg("-g");
         }
@@ -874,8 +874,11 @@ fn main() {
             .filter(|l| l.as_str() != "m" && l.as_str() != "pthread")
             .map(|l| format!("{}.lib", l))
             .collect();
-        if !msvc_libs.is_empty() {
+        if is_release || !msvc_libs.is_empty() {
             compile_cmd.arg("/link");
+            if is_release {
+                compile_cmd.arg("/LTCG");
+            }
             for lib in &msvc_libs {
                 compile_cmd.arg(lib);
             }

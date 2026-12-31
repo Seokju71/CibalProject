@@ -7,17 +7,17 @@
 @realtime extern fn log2f(x: f32) -> f32;
 @realtime extern fn tanhf(x: f32) -> f32;
 
-@realtime pub fn clamp_sample(x: f32) -> f32 {
+@realtime pub inline fn clamp_sample(x: f32) -> f32 {
     if x < -1.0 { return -1.0; }
     if x > 1.0 { return 1.0; }
     return x;
 }
 
-@realtime pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+@realtime pub inline fn lerp(a: f32, b: f32, t: f32) -> f32 {
     return a + (b - a) * t;
 }
 
-@realtime pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+@realtime pub inline fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     if edge1 == edge0 { return 0.0; }
     var t = (x - edge0) / (edge1 - edge0);
     if t < 0.0 { t = 0.0; }
@@ -25,24 +25,24 @@
     return t * t * (3.0 - 2.0 * t);
 }
 
-@realtime pub fn db_to_lin(db: f32) -> f32 {
+@realtime pub inline fn db_to_lin(db: f32) -> f32 {
     return powf(10.0, db * 0.05);
 }
 
-@realtime pub fn lin_to_db(lin: f32) -> f32 {
+@realtime pub inline fn lin_to_db(lin: f32) -> f32 {
     if lin <= 0.0 { return -120.0; }
     return 20.0 * log10f(lin);
 }
 
-@realtime pub fn midi_to_hz(note: f32) -> f32 {
+@realtime pub inline fn midi_to_hz(note: f32) -> f32 {
     return 440.0 * powf(2.0, (note - 69.0) / 12.0);
 }
 
-@realtime pub fn hz_to_midi(hz: f32) -> f32 {
+@realtime pub inline fn hz_to_midi(hz: f32) -> f32 {
     if hz <= 0.0 { return 0.0; }
     return 69.0 + 12.0 * log2f(hz / 440.0);
 }
 
-@realtime pub fn soft_clip(x: f32) -> f32 {
+@realtime pub inline fn soft_clip(x: f32) -> f32 {
     return tanhf(x);
 }
